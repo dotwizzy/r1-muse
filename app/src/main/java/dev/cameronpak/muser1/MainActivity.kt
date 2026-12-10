@@ -356,7 +356,9 @@ class MainActivity : MuseActivity() {
                 // Local addition: held upside down, the Muse tumbles over and the screen turns with it, as on the
                 // Charm; shaking no longer clears history. Lying flat changes nothing.
                 if (::screen.isInitialized && !recording) {
-                    if (event.values[1] < -6.5f) screen.orient(true) else if (event.values[1] > 6.5f) screen.orient(false)
+                    // Read from the sensor, so Android's own rotation switch has no say: the owner can turn it off in Settings.
+                    if (!turnsOver) screen.orient(false)
+                    else if (event.values[1] < -6.5f) screen.orient(true) else if (event.values[1] > 6.5f) screen.orient(false)
                 }
                 return
             }
@@ -379,6 +381,7 @@ class MainActivity : MuseActivity() {
     private var sendJob: Job? = null
     private lateinit var displayLanguageButton: Button
     private var displayLanguagePopup: android.widget.PopupWindow? = null
+    private val turnsOver get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("turn_over", true)
     private fun tr(value: String) = UiText.translate(this, value)
     private lateinit var conversationButton: Button
     private lateinit var continuousButton: Button
@@ -573,6 +576,8 @@ class MainActivity : MuseActivity() {
                         ui.edit().putInt("avatar_zoom", when (ui.getInt("avatar_zoom", 100)) { 100 -> 66; 66 -> 33; 33 -> 0; else -> 100 }).apply()
                         screen.requestLayout(); screen.invalidate()
                     },
+                    SettingsRow("Appearance", "Turn when upside down", { if (turnsOver) "On" else "Off" }) {
+                        ui.edit().putBoolean("turn_over", !turnsOver).apply() },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
                         val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
                         ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },

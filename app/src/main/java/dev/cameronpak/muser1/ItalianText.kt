@@ -132,7 +132,7 @@ internal object ItalianText {
         // Settings list
         "Settings" to "Impostazioni", "Appearance" to "Aspetto", "Agent" to "Agente", "Security" to "Sicurezza", "More" to "Altro",
         "Sound" to "Suono", "Wi-Fi and system" to "Wi-Fi e sistema", "Theme" to "Tema", "Muse's colour" to "Colore di Muse",
-        "Avatar shape" to "Forma avatar", "Avatar size" to "Dimensione avatar", "Circle" to "Cerchio", "Squircle" to "Cerchio squadrato",
+        "Turn when upside down" to "Ruota se capovolto", "Avatar shape" to "Forma avatar", "Avatar size" to "Dimensione avatar", "Circle" to "Cerchio", "Squircle" to "Cerchio squadrato",
         "Rounded" to "Arrotondato", "Square" to "Quadrato", "Full height" to "Tutta altezza", "Large" to "Grande", "Medium" to "Media",
         "Whole avatar" to "Avatar intero", "Screen timeout" to "Spegnimento schermo",
         "Music controls" to "Controlli musica", "Side button" to "Tasto laterale", "Muse's own voice" to "Voce di Muse",

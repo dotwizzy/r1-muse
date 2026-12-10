@@ -73,7 +73,7 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
 | Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
-| Turn the R1 upside down | The avatar tumbles and the screen rotates. |
+| Turn the R1 upside down | The avatar tumbles and the screen rotates. **Settings > Turn when upside down** switches this off. Android's own rotation setting has no effect on it. |
 
 ## Phone Link
 
