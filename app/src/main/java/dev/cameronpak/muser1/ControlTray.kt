@@ -147,8 +147,10 @@ internal class ControlTray(context: Context) : View(context) {
         val y = height - dp(60f) - dp(18f) - dp(22f)
         text.alpha = alpha; text.textSize = dp(20f)
         val now = java.util.Calendar.getInstance()
-        val hour = now.get(java.util.Calendar.HOUR).let { if (it == 0) 12 else it }
-        canvas.drawText("%d:%02d".format(hour, now.get(java.util.Calendar.MINUTE)), width / 2f, y, text)
+        // As the device is set: its own switch, or what its language uses.
+        val time = if (android.text.format.DateFormat.is24HourFormat(context)) "%02d:%02d".format(now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+            else "%d:%02d".format(now.get(java.util.Calendar.HOUR).let { if (it == 0) 12 else it }, now.get(java.util.Calendar.MINUTE))
+        canvas.drawText(time, width / 2f, y, text)
         // Battery, left of the clock.
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: 0
