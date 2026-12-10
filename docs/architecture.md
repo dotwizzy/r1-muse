@@ -58,7 +58,8 @@ Protocol notes:
 |---|---|
 | `MainActivity.kt` | Owns the connection, a turn's life cycle, speech, settings, sleep and wake, test hooks. Large; also holds the older interface. |
 | `MuseScreen.kt` | The simple-mode screen: avatar, captions, conversation bubbles, cards in the chat, lock, tumble, music pill, overlays. |
-| `AvatarVideo.kt` | Loops the avatar clips. Shows a clip with a light backdrop in a cutout. |
+| `AvatarVideo.kt`, `AvatarClip.kt` | Loop the avatar clips from memory, evenly paced and faded. Show a clip with a light backdrop in a cutout. |
+| `UiText.kt`, `ItalianText.kt` | Korean, Japanese and English sit side by side at each call; Italian is looked up by the English text. |
 | `CallAudio.kt`, `OpusCodec.kt`, `VideoSink.kt` | A live call's microphone and speaker, Opus encoder and decoder, and H.264 decoder. |
 | `UpdateCheck.kt` | Daily check of this repository's release list. |
 | `ControlTray.kt`, `Panels.kt` | The swipe-up tray, settings pages, voice notes. |
