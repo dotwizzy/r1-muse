@@ -768,16 +768,12 @@ internal class MuseScreen(
     }
     /** The screen went off: nothing to act out. */
     fun rest() { removeCallbacks(pastime) }
-    /** Left alone, the Muse now and then does something of its own with the clips that have no other use here. */
+    /** Left alone, the Muse now and then plays by itself. Not with `call_idle`: that one is upright and black, made to fill a call. */
     private val pastime: Runnable = object : Runnable { override fun run() {
-        postDelayed(this, 35_000L + (Math.random() * 25_000).toLong())
+        postDelayed(this, 90_000L + (Math.random() * 90_000).toLong())
         if (!simple || page != 0 || overlay != null || locked || working || hasOptions || tumbleStart != 0L || push > .01f || avatarPhase != Phase.QUIET || avatarVideo.isBusy || !isShown) return
-        val clips = listOf("making_something", "call_idle").filter { it != lastPastime }.mapNotNull { name -> AvatarSync.clip(context, name)?.let { name to it } }
-        val (name, clip) = clips.randomOrNull() ?: return
-        lastPastime = name
-        avatarVideo.playOnce(clip, within = 8000)
+        AvatarSync.clip(context, "making_something")?.let { avatarVideo.playOnce(it, within = 8000) }
     } }
-    private var lastPastime = ""
     /** A task that took a while is done: the star and the cape, if this Muse has them. */
     fun triumph() {
         if (!simple || page >= 1 || overlay != null || locked) return
