@@ -339,6 +339,7 @@ class MainActivity : MuseActivity() {
             }
     }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (Build.VERSION.SDK_INT >= 30) sendStatusBarAway(event)
         if(event.actionMasked==android.view.MotionEvent.ACTION_DOWN) lastInteraction=android.os.SystemClock.elapsedRealtime()
         return super.dispatchTouchEvent(event)
     }
@@ -1067,6 +1068,28 @@ class MainActivity : MuseActivity() {
             }
         }
     }
+
+    /**
+     * A swipe down from the top opens the history, and Android lays its status bar over it for some seconds.
+     * Asking for the bars ends that, after which they can be hidden as usual. The other ways to keep it out do harm:
+     * with the default behaviour Android takes the touch for its notifications, or the one that opens the tray.
+     */
+    @android.annotation.TargetApi(30)
+    private fun sendStatusBarAway(event: android.view.MotionEvent) {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> pulledFromTop = event.y < 60 * resources.displayMetrics.density
+            android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                if (pulledFromTop && event.y > 70 * resources.displayMetrics.density) {
+                    pulledFromTop = false
+                    scope.launch {
+                        delay(60) // Android notices the swipe at about the same moment
+                        window.insetsController?.show(WindowInsets.Type.systemBars())
+                        delay(20); enterFullscreen()
+                    }
+                }
+        }
+    }
+    private var pulledFromTop = false
 
     private fun enterFullscreen() {
         if (Build.VERSION.SDK_INT >= 30) {
