@@ -29,7 +29,11 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 | Cards | Hotel results, weather, sports scores and briefings. |
 | Task Activity | Shows the site and step Muse is working on during a task. |
 | Camera | One tap sends a photo to Muse. Muse can also take a photo when asked by voice. |
-| Voice Notes | Recordings of up to 60 seconds, sent to Muse. |
+| Voice Notes | Recordings of up to three hours with pause, sent to Muse for a summary and tasks. |
+| Spaces | Cards Muse writes and keeps up to date, such as a daily quote. |
+| History | The latest messages with Muse from all your devices. |
+| Settings by Voice | Muse changes volume, brightness, text size, colour correction and more when asked. |
+| Find the R1 | Ask Muse from the phone: the R1 rings and shows a message. |
 | Timers and Alarms | Set by voice through Muse, or on the device. |
 | Music | Now-playing pill and controls for any media app on the R1. |
 | Other | Bluetooth pairing, app launcher, four games, theme picker. Muse can read the battery level. |

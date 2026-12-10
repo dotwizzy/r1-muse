@@ -57,7 +57,10 @@ internal class MuseScreen(
     // The conversation opens by itself when words arrive and gives the screen back to the Muse afterwards.
     // A full-screen page laid over everything (the music card, the Bluetooth page).
     private var overlay: View? = null
+    /** A page nothing else may cover or put away until it is unset: the one that helps find a lost device. */
+    var pinnedOverlay: View? = null
     fun showOverlay(view: View) {
+        if (pinnedOverlay != null && overlay === pinnedOverlay) return
         hideOverlay(); closeTray(); overlay = view; addView(view, indexOfChild(volume)); requestLayout()
         // Pages rise into place with a small settle, as the Charm's do.
         view.alpha = 0f; view.translationY = dp(46).toFloat(); view.scaleX = .96f; view.scaleY = .96f
@@ -67,7 +70,7 @@ internal class MuseScreen(
         view.animate().cancel(); view.alpha = 0f; view.translationY = dp(46).toFloat()
         view.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
     }
-    fun hideOverlay() { overlay?.let { removeView(it) }; overlay = null; musicCard = null }
+    fun hideOverlay() { if (pinnedOverlay != null && overlay === pinnedOverlay) return; overlay?.let { removeView(it) }; overlay = null; musicCard = null }
     /** Puts `view` away if it is the page now shown; leaves any other page alone. */
     fun hideOverlay(view: View) { if (overlay === view) hideOverlay() }
     /** What is playing on the device; drives the small now-playing pill and the player card. */
@@ -268,7 +271,11 @@ internal class MuseScreen(
         it.soundOn = { isSoundOn() }; it.onControls = { onControls() }; it.visibility = View.GONE } }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     var settingsRows: () -> List<SettingsRow> = { emptyList() }
-    var onVoiceNote: (ByteArray) -> Unit = {}
+    /** A voice note was finished and waits to be sent, in this many parts. */
+    var onNoteQueued: (Int) -> Unit = {}
+    /** A swipe to the left, and one down from the top. */
+    var onSpaces: () -> Unit = {}
+    var onHistory: () -> Unit = {}
     /** A link in a bubble was tapped. */
     var onOpenLink: (String) -> Unit = {}
     /** What Muse says it is doing right now; shown beside the task timer. */
@@ -282,7 +289,14 @@ internal class MuseScreen(
     private val bareLink = Regex("""https?://[^\s)\]>]+""")
     private var linkDownX = 0f; private var linkDownY = 0f; private var linkDownAt = 0L
     private val settingsPanel by lazy { SettingsPanel(context, AvatarSync.accentBright(context), { settingsRows() }, { setPage(0) }).also { it.visibility = View.GONE } }
-    private val voiceNotes by lazy { VoiceNotes(context).also { it.onBack = { setPage(0) }; it.onDone = { wav -> setPage(0); onVoiceNote(wav) }; it.visibility = View.GONE } }
+    private val voiceNotes by lazy { VoiceNotes(context).also { it.onBack = { setPage(0) }; it.onQueued = { parts -> setPage(0); onNoteQueued(parts) }; it.visibility = View.GONE } }
+    private val notes get() = if (page == 3 || voiceNotes.parent != null) voiceNotes else null
+    val noteRunning get() = notes?.isRecording == true
+    /** Stops a note that is being recorded and keeps it, to go on with or send later. */
+    fun pauseNote(reason: String = "Paused") { notes?.pause(reason) }
+    fun forgetNote() = voiceNotes.forget()
+    /** Opens the recorder. It listens only once the owner taps the button.*/
+    fun openNotes() { hideOverlay(); setLocked(false); closeTray(); if (page != 3) { if (page != 0) setPage(0); setPage(3) } }
     private var readerOpen = false
     private var hasHistoryNow = false
     private var captionSource = ""
@@ -429,10 +443,15 @@ internal class MuseScreen(
             if (!simple || start == null || page >= 1) return false // those pages have their own back buttons
             val dx = end.x - start.x; val dy = end.y - start.y
             if (page == 0) {
-                // Swipe up from the lower half for the controls, down to put them away.
+                // Swipe to the left for the spaces, up from the lower half for the controls, down to put them away.
+                if (dx < -dp(70) && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy) && !hasOptions && tray.shown <= 0f) { onSpaces(); return true }
                 if (kotlin.math.abs(dy) < dp(60) || kotlin.math.abs(dy) < 1.5f * kotlin.math.abs(dx)) return false
                 if (dy < 0 && start.y > height * .45f && !hasOptions) { openTray(); return true }
-                if (dy > 0) { if (hasOptions) hideOptions() else closeTray(); return true }
+                if (dy > 0) {
+                    // From the top, with nothing to put away, it brings down the history.
+                    if (hasOptions) hideOptions() else if (tray.shown > 0f) closeTray() else if (start.y < height * .35f) onHistory()
+                    return true
+                }
                 return false
             }
             if (kotlin.math.abs(dx) < dp(70) || kotlin.math.abs(dx) < 2 * kotlin.math.abs(dy)) return false
@@ -741,10 +760,28 @@ internal class MuseScreen(
             postInvalidateOnAnimation()
         }
     }
-    /** Screen back on: the Muse's own waking clip, once. */
-    fun wake() {
-        if (!simple || page != 0) return
+    /** Screen back on. After a while away it plays the Muse's own waking clip, once; after a glance it does not. */
+    fun wake(away: Long = Long.MAX_VALUE) {
+        removeCallbacks(pastime); postDelayed(pastime, 18_000)
+        if (!simple || page != 0 || away < 10 * 60_000L) return
         AvatarSync.clip(context, "waking")?.let { avatarVideo.playOnce(it) }
+    }
+    /** The screen went off: nothing to act out. */
+    fun rest() { removeCallbacks(pastime) }
+    /** Left alone, the Muse now and then does something of its own with the clips that have no other use here. */
+    private val pastime: Runnable = object : Runnable { override fun run() {
+        postDelayed(this, 35_000L + (Math.random() * 25_000).toLong())
+        if (!simple || page != 0 || overlay != null || locked || working || hasOptions || tumbleStart != 0L || push > .01f || avatarPhase != Phase.QUIET || avatarVideo.isBusy || !isShown) return
+        val clips = listOf("making_something", "call_idle").filter { it != lastPastime }.mapNotNull { name -> AvatarSync.clip(context, name)?.let { name to it } }
+        val (name, clip) = clips.randomOrNull() ?: return
+        lastPastime = name
+        avatarVideo.playOnce(clip, within = 8000)
+    } }
+    private var lastPastime = ""
+    /** A task that took a while is done: the star and the cape, if this Muse has them. */
+    fun triumph() {
+        if (!simple || page >= 1 || overlay != null || locked) return
+        AvatarSync.clip(context, "milestone_level_up")?.let { avatarVideo.playOnce(it, within = 6000) }
     }
     /** depth: 0.6 (far, small, slow) to 1.4 (near, large, fast); spin: phase of its turn about the vertical axis. */
     /**
@@ -1584,6 +1621,8 @@ internal class MuseScreen(
     }
     /** Muse is busy with a turn: show its own working clip until the reply is in. */
     fun setWorking(on: Boolean) { if (working != on) { working = on; if (on) { workingSince = android.os.SystemClock.uptimeMillis(); holdChat(6000) }; refreshAvatar(); requestLayout(); invalidate() } }
+    /** How long the Muse has been at the task it is on, in milliseconds; 0 when it is not. */
+    val workingFor get() = if (working) android.os.SystemClock.uptimeMillis() - workingSince else 0L
 
     /** Local addition: show the synced still and the clip that fits the current state. */
     fun refreshAvatar() {
@@ -1660,7 +1699,7 @@ internal class MuseScreen(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (locked) return true
-        if (overlay != null) return super.dispatchTouchEvent(event)
+        if (overlay != null) { if (event.actionMasked == MotionEvent.ACTION_DOWN) onActivity(); return super.dispatchTouchEvent(event) }
         if (page == 0 && !musicPill.isEmpty) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) { musicDown = musicPill.contains(event.x, event.y); musicDownX = event.x; musicDownY = event.y }
             if (musicDown) {

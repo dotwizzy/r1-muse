@@ -30,17 +30,15 @@ internal object ClockWeather {
     }
     fun permitted(context: Context) = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     fun request(host: Activity) = host.requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 741)
-    @Suppress("MissingPermission", "DEPRECATION")
-    suspend fun load(context: Context, forceRefresh: Boolean = false): Reading {
-        if(BuildConfig.DEMO) return Reading("Sample City",24,2,SystemClock.elapsedRealtime(),62,3.2,true,5.1,System.currentTimeMillis()/1000)
-        check(permitted(context))
-        cached?.takeIf { !forceRefresh && cacheFresh(it,SystemClock.elapsedRealtime(),System.currentTimeMillis()) && cachedLanguage==UiText.language(context) }?.let { return it }
+    /** Where the device is: a reading of the last ten minutes, or a new one. Throws if there is none within 25 seconds. */
+    @Suppress("MissingPermission")
+    suspend fun locate(context: Context): Location {
         val manager = context.getSystemService(LocationManager::class.java)
         val providers = manager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
         val recent = providers.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
             .filter { SystemClock.elapsedRealtimeNanos()-it.elapsedRealtimeNanos in 0..(10*60_000_000_000L) }
             .maxByOrNull { it.elapsedRealtimeNanos }
-        val location = recent ?: withTimeout(25_000) {
+        return recent ?: withTimeout(25_000) {
             suspendCancellableCoroutine<Location> { continuation ->
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
@@ -56,6 +54,13 @@ internal object ClockWeather {
                 if(!registered) continuation.cancel(IllegalStateException("Location unavailable"))
             }
         }
+    }
+    @Suppress("MissingPermission", "DEPRECATION")
+    suspend fun load(context: Context, forceRefresh: Boolean = false): Reading {
+        if(BuildConfig.DEMO) return Reading("Sample City",24,2,SystemClock.elapsedRealtime(),62,3.2,true,5.1,System.currentTimeMillis()/1000)
+        check(permitted(context))
+        cached?.takeIf { !forceRefresh && cacheFresh(it,SystemClock.elapsedRealtime(),System.currentTimeMillis()) && cachedLanguage==UiText.language(context) }?.let { return it }
+        val location = locate(context)
         val lat = (location.latitude*100).roundToInt()/100.0
         val lon = (location.longitude*100).roundToInt()/100.0
         return withContext(Dispatchers.IO) {

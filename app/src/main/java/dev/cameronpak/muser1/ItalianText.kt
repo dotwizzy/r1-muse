@@ -26,6 +26,9 @@ internal object ItalianText {
         "Version (.+) is out" to "È uscita la versione {1}", "Version (\\S+)" to "Versione {1}",
         "(\\S+), (\\S+) is out" to "{1}, è uscita la {2}",
         "This device runs (.+)\\. To update, connect it .+" to "Questo dispositivo ha la {1}. Per aggiornarlo, collegalo al computer via USB ed esegui scripts/install.sh nella cartella r1-muse. Abbinamento e impostazioni restano.",
+        "I am about to send a voice note from my Rabbit r1\\. Number of recordings: (\\d+)\\. .+" to
+            "Sto per mandarti una nota vocale dal mio Rabbit r1. Numero di registrazioni: {1}. Finché non ti scrivo che è completa, non farci niente e rispondi a ognuna soltanto: OK",
+        "Note: part (\\d+) of (\\d+)" to "Nota: parte {1} di {2}", "Space updated: (.+)" to "Spazio aggiornato: {1}",
         "(\\d+)% rain" to "pioggia {1}%", "GAMES (\\d+) - (\\d+)" to "GIOCHI {1} - {2}",
         "1 kinds" to "1 tipo", "(\\d+) kinds" to "{1} tipi",
         "(Circle|Squircle|Rounded|Square), cut (\\d+)%" to "{1}, taglio {2}%",
@@ -39,8 +42,26 @@ internal object ItalianText {
 
     private val exact = mapOf(
         // Asked of Muse along with a voice note, so the reply comes in Italian.
-        "This is a voice note I recorded on my Rabbit r1. Keep what matters from it and reply briefly." to
-            "Questa è una nota vocale che ho registrato sul mio Rabbit r1. Tieni a mente le cose importanti e rispondi brevemente in italiano.",
+        "The voice note is complete. Put all its recordings together and save them as one note, then answer with a short summary and the tasks you found." to
+            "La nota vocale è completa. Unisci tutte le registrazioni e salvale come un'unica nota, poi rispondi con un breve riassunto e le cose da fare che hai trovato.",
+        // Voice notes
+        "Not enough storage for a note" to "Spazio insufficiente per una nota", "Three hours reached. Send or delete the note" to "Tre ore raggiunte. Invia o elimina la nota",
+        "15 minutes left" to "Restano 15 minuti", "The microphone stopped. What was recorded is kept" to "Microfono interrotto. La nota è salva",
+        "That note was too short" to "La nota era troppo breve", "Tap again to delete the note" to "Tocca ancora per eliminare la nota", "Note deleted" to "Nota eliminata",
+        "Lay it face down to pause" to "Giralo a faccia in giù per la pausa", "Tap to record a note, up to 3 hours" to "Tocca per registrare, fino a 3 ore",
+        "Unsent notes" to "Note da inviare", "None" to "Nessuna",
+        "Nothing is waiting. Notes recorded without a connection are kept here until they can be sent." to "Niente in attesa. Le note registrate senza connessione restano qui finché non si possono inviare.",
+        "These notes go to Muse as soon as it is connected. Deleting them cannot be undone." to "Queste note vanno a Muse appena c'è connessione. Se le elimini non si recuperano.",
+        // Spaces, history, finding the device
+        "Spaces" to "Spazi", "Remove?" to "Rimuovere?", "No spaces yet" to "Nessuno spazio",
+        "Nothing here yet. Ask Muse for a space on your Rabbit, such as a daily quote or the weather." to "Ancora niente. Chiedi a Muse uno spazio sul tuo Rabbit, per esempio una citazione al giorno o il meteo.",
+        "History" to "Cronologia", "Loading…" to "Carico…", "No messages yet" to "Ancora nessun messaggio",
+        "Could not load the history" to "Cronologia non caricata", "Here I am!" to "Eccomi!", "Found it" to "Trovato",
+        // Settings as on the Charm
+        "Brightness" to "Luminosità", "Android's" to "Di Android", "Accessibility" to "Accessibilità",
+        "Colour correction" to "Correzione colore", "Red weak" to "Rosso debole", "Green weak" to "Verde debole", "Blue weak" to "Blu debole", "Greyscale" to "Scala di grigi",
+        "Screen reader" to "Lettore schermo", "Not installed" to "Non installato", "No screen reader is installed" to "Nessun lettore schermo installato",
+        "Double press" to "Doppia pressione", "Location for Muse" to "Posizione per Muse",
         "Nice shot!" to "Bel colpo!", "Too good!" to "Troppo forte!", "You got me" to "Mi hai battuto",
         "I got that one" to "Questa è mia", "Mine!" to "Mia!", "Try again" to "Riprova",
         "Couldn't save display history." to "Impossibile salvare la cronologia dello schermo.",
@@ -161,11 +182,10 @@ internal object ItalianText {
         "No picture on this network. Voice only" to "Niente video su questa rete. Solo voce",
         "Turn Bluetooth on first" to "Prima accendi il Bluetooth", "The phone could not reach Muse" to "Il telefono non raggiunge Muse",
         "Muse sent pictures, but they could not be loaded" to "Non riesco a caricare le immagini di Muse",
-        "The voice note could not be saved" to "Nota vocale non salvata", "Note saved. Sending when connected" to "Nota salvata. La invio appena connesso",
+        "Note saved. Sending when connected" to "Nota salvata. La invio appena connesso",
         "Note saved. Sending next" to "Nota salvata. La invio tra poco", "Note kept. It will be sent later" to "Nota conservata. La invio più tardi",
         "Photos need Wi-Fi. It sends when Wi-Fi is back" to "Serve il Wi-Fi. La invio quando torna",
         "Not connected. It sends when connected" to "Non connesso. La invio appena possibile",
-        "Tap to stop and send to Muse" to "Tocca per fermare e inviare a Muse", "Tap to record a note, up to a minute" to "Tocca per registrare una nota, max un minuto",
         "LIVE" to "REC", "Muse is taking a photo" to "Muse sta scattando una foto", "Close page" to "Chiudi la pagina",
         "Nothing playing" to "Niente in riproduzione", "Snooze" to "Posticipa", "ALARM" to "SVEGLIA", "Weather" to "Meteo", "Score" to "Risultato",
         // Theme, shape and toys

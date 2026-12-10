@@ -171,7 +171,8 @@ class MuseConnection(
                     .put("timeout_ms", 30000))
                 .put("clock.cancel_all", JSONObject()
                     .put("description", "Stop and remove every alarm and timer on this device.")
-                    .put("timeout_ms", 15000)))
+                    .put("timeout_ms", 15000))
+                .apply { CharmCommands.specs.forEach { (name, spec) -> put(name, spec) } })
         sendControl(JSONObject().put("type", "req").put("id", registerId).put("method", "link.register").put("params", params))
         onDiagnostic("gadget_register_sent")
         // The SDK asks for an empty frame at least every 20 s while the session should stay open.
@@ -236,9 +237,9 @@ class MuseConnection(
                 else onShowImage(id, path, (params?.optLong("duration_ms", 8000) ?: 8000).coerceIn(1000, 60000))
                 return
             }
-            if (command.startsWith("clock.") || command in setOf("display.show_weather", "display.show_score", "display.show_card", "display.show_animation", "display.draw_url", "device.health", "camera.capture")) { onClock(id, command, message.optJSONObject("params") ?: JSONObject()); return }
+            if (command.startsWith("clock.") || command in CharmCommands.specs || command in setOf("display.show_weather", "display.show_score", "display.show_card", "display.show_animation", "display.draw_url", "device.health", "camera.capture")) { onClock(id, command, message.optJSONObject("params") ?: JSONObject()); return }
             if (command == "device.guide") result.put("ok", true)
-                .put("payload", JSONObject().put("format", "markdown").put("guide", DEVICE_GUIDE))
+                .put("payload", JSONObject().put("format", "markdown").put("guide", DEVICE_GUIDE + CharmCommands.GUIDE))
             else { Unhandled.command(command); result.put("ok", false).put("error", "unknown command") }
             sendControl(result)
         } else if (event.isNotBlank()) { Unhandled.event(event); note("gadget event: " + event.filter { it.isLetterOrDigit() || it in "._-" }.take(60)) }
@@ -303,11 +304,11 @@ class MuseConnection(
     }
 
     /** `origin`: for an answer picked from Muse's choices, the SDK's `metadata.message_origin`. */
-    suspend fun sendText(text: String, origin: JSONObject? = null) {
+    suspend fun sendText(text: String, origin: JSONObject? = null): String? {
         require(text.isNotBlank())
         val body = JSONObject().put("message", text).put("output_modality", "text")
         if (origin != null) body.put("metadata", JSONObject().put("message_origin", origin))
-        sendChat(body.toString().toByteArray())
+        return sendChat(body.toString().toByteArray())
     }
 
     suspend fun sendPhoto(jpeg: ByteArray, question: String) {
@@ -378,6 +379,9 @@ class MuseConnection(
         for (i in 0 until rows.length()) { val row = rows.optJSONObject(i) ?: continue
             if (row.optString("event_name") == "message.assistant") row.optJSONObject("payload")?.let { replies.replayCards(it, suffix) } }
     }
+
+    /** The latest messages of the owner's conversation, from all their Muse devices. */
+    internal suspend fun recentChat(limit: Int, noteParts: Set<String>): List<ChatLine> = chatLines(readHistory(null, limit), noteParts)
 
     /** Local test aid: the picture paths of the latest image set in the recent chat. */
     suspend fun recentImagePaths(): List<String> {

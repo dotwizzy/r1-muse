@@ -1,5 +1,14 @@
 # Release Log
 
+## Unreleased
+
+- Voice notes last up to three hours, pause and resume, and survive the app closing.
+- Spaces: cards Muse writes and keeps up to date on the R1. Swipe left on the avatar.
+- History of the conversation from all Muse devices. Swipe down from the top.
+- Muse can change the R1's settings, open the note recorder, make a lost R1 ring and, if allowed, read its position.
+- Settings: brightness, text size, colour correction, screen reader, what a double press does.
+- The avatar uses all its clips: it plays by itself when left alone, gets its cape when a long task is done, and stretches only after ten minutes of sleep.
+
 ## 1.3 (2026-12-09)
 
 ### Phone Link (Experimental)

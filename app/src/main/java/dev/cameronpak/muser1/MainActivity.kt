@@ -134,6 +134,7 @@ class MainActivity : MuseActivity() {
     private var lastHotPill = -1_000_000L
     private var lastLowPill = -1_000_000L
     private var wokeFromStop = true
+    private var stoppedAt = 0L
     private var leftForCamera = false // also set for Android's own settings screens
 
     // Local addition: in simple mode the screen dims after a short while, then switches off. The
@@ -146,12 +147,12 @@ class MainActivity : MuseActivity() {
     private var sleepRequested = false
     private var sleepLock: android.os.PowerManager.WakeLock? = null
     private val linkWanted get() = foreground === this || asleepLink
-    private val busy get() = recording || sending || museBusy || speech.hasPlayback
+    private val busy get() = recording || sending || museBusy || speech.hasPlayback || screen.noteRunning
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
     internal fun stayAwake() {
         if (!simpleMode) return
         resting = false; sleepRequested = false
-        setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        setBrightness(ScreenBrightness.windowValue(AppBrightness.level(this)))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (::screen.isInitialized) screen.keepScreenOn = true
         dimJob?.cancel()
@@ -353,6 +354,8 @@ class MainActivity : MuseActivity() {
     private val shakeListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             if (simpleMode) {
+                // As on the Charm: laid on its face, a note waits.
+                if (::screen.isInitialized && event.values[2] < -8.8f && screen.noteRunning) screen.pauseNote()
                 // Local addition: held upside down, the Muse tumbles over and the screen turns with it, as on the
                 // Charm; shaking no longer clears history. Lying flat changes nothing.
                 if (::screen.isInitialized && !recording) {
@@ -550,7 +553,9 @@ class MainActivity : MuseActivity() {
             listOf<View>(deviceStatusRow, modeRow, languageRow, funStatus, cameraBar).forEach { root.removeView(it) }
             screen.onCamera = { cameraButton.performClick() }
             screen.onActivity = { stayAwake() }
-            screen.onVoiceNote = { wav -> sendVoiceNote(wav) }
+            screen.onNoteQueued = { parts -> noteQueued(parts) }
+            screen.onSpaces = { openSpaces() }
+            screen.onHistory = { openHistory() }
             screen.onOpenLink = { url -> openLink(url) }
             screen.settingsRows = {
                 val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
@@ -578,19 +583,31 @@ class MainActivity : MuseActivity() {
                     },
                     SettingsRow("Appearance", "Turn when upside down", { if (turnsOver) "On" else "Off" }) {
                         ui.edit().putBoolean("turn_over", !turnsOver).apply() },
+                    SettingsRow("Appearance", "Brightness", { AppBrightness.level(this).let { if (it == ScreenBrightness.SYSTEM) "Android's" else "$it%" } }) {
+                        val at = ScreenBrightness.levels.indexOf(AppBrightness.level(this))
+                        AppBrightness.set(this, ScreenBrightness.levels[(at + 1).mod(ScreenBrightness.levels.size)]); stayAwake() },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
                         val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
                         ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
                     SettingsRow("Appearance", "Display language", { UiText.language(this).label }) {
                         UiText.set(this, DisplayLanguage.entries[(UiText.language(this).ordinal + 1) % DisplayLanguage.entries.size])
                         refreshLanguageControls(); screen.refreshDisplayLanguage() },
+                    SettingsRow("Accessibility", "Text size", { "${textStep()} / 5" }) { setTextStep(textStep() % 5 + 1) },
+                    SettingsRow("Accessibility", "Colour correction", { ColourFix.chosen(this).label }) {
+                        setColourFix(ColourFix.entries[(ColourFix.chosen(this).ordinal + 1) % ColourFix.entries.size]) },
+                    SettingsRow("Accessibility", "Screen reader", { if (screenReader() != null) "Android's" else "Not installed" }) { openScreenReader() },
                     SettingsRow("Device", "Bluetooth") { openBluetooth() },
                     SettingsRow("Device", "Music controls", { if (screen.music.allowed) "On" else "Off" }) {
                         // Android only lets an app see what is playing once the owner switches this on.
                         leftForCamera = true; startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) },
+                    SettingsRow("Device", "Double press", { if (ui.getString("double_press", "call") == "camera") "Camera" else "Live call" }) {
+                        ui.edit().putString("double_press", if (ui.getString("double_press", "call") == "camera") "call" else "camera").apply() },
                     SettingsRow("Device", "Side button") { leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     SettingsRow("Agent", "Muse's own voice", { if (museVoice) "On" else "Off" }) {
                         ui.edit().putBoolean("muse_voice", !museVoice).apply(); connection?.voiceReplies = museVoice },
+                    SettingsRow("Agent", "Spaces", { SpaceStore(this).all().size.toString() }) { openSpaces() },
+                    SettingsRow("Agent", "History") { openHistory() },
+                    SettingsRow("Agent", "Unsent notes", { unsentNotes().size.let { if (it == 0) "None" else "$it" } }) { showUnsentNotes() },
                     SettingsRow("Agent", "Ignored from Muse", { unhandled.all.size.let { if (it == 0) "Nothing" else "$it kinds" } }) {
                         // What Muse sent that this app has no use for yet: names and counts, a hint at features to add.
                         val rows = unhandled.all.entries.sortedByDescending { (it.value as? Int) ?: 0 }.joinToString("\n") { "${it.key.substringAfter(':')}  ×${it.value}  (${it.key.substringBefore(':')})" }
@@ -617,6 +634,7 @@ class MainActivity : MuseActivity() {
                             screen.refreshSettings()
                         }
                     },
+                    SettingsRow("Security", "Location for Muse", { if (locationShared) "On" else "Off" }) { toggleLocation() },
                     SettingsRow("Security", "Pair with Muse again") { disconnect(); repairPairingRequested = true; startPairing() },
                     SettingsRow("More", "Version", { BuildConfig.VERSION_NAME + (UpdateCheck.newer(this)?.let { ", $it is out" } ?: "") }) {
                         val newer = UpdateCheck.newer(this)
@@ -635,6 +653,8 @@ class MainActivity : MuseActivity() {
             if (unhandled.contains(key) || unhandled.all.size < 60) unhandled.edit().putInt(key, unhandled.getInt(key, 0) + 1).apply()
         }
         setContentView(root)
+        colourRoot = root
+        if (simpleMode) ColourFix.chosen(this).takeIf { it != ColourFix.OFF }?.apply(root)
         refreshLanguageControls()
         enterFullscreen()
         speech = SpeechOutput(this) { state ->
@@ -1170,7 +1190,11 @@ class MainActivity : MuseActivity() {
         @Suppress("NAME_SHADOWING") val text = takeInlinePictures(text)
         if (text.isBlank()) return
         if (unprompted) wakeScreen()
-        if (sending && activeTurn != null) {
+        val long = followUp && screen.workingFor > 30_000
+        // While a part of a long note is out, only its "OK" belongs to it. Anything else is news and is shown as such.
+        // Muse seldom leaves it at that word ("Ok, noted: ..."), but a message that answers nothing has to.
+        val forNotePart = activeTurn != null && activeTurn === notePartTurn
+        if (sending && activeTurn != null && (!forNotePart || dev.cameronpak.muser1.transport.isNotePartAnswer(text, answersNothing))) {
             // A turn is open and Muse has answered in a message of its own (it often says "give me a
             // sec", looks something up, then answers separately). That is the reply: finish the turn with it.
             receiveReply(id, text, true)
@@ -1182,6 +1206,7 @@ class MainActivity : MuseActivity() {
         history.add(turn); historyStore.save(history)
         if (unprompted) { if (answersNothing) screen.nextTag = "NEW FROM MUSE"; screen.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
         renderConversation()
+        if (long) screen.triumph()
         if (unprompted && simpleMode && text.length > LONG_ANSWER) screen.post { screen.openAnswer() }
         if (unprompted && museVoice && !quietMode) { replySpeechStopped = false; museVoiceSpoken.add(id); speakInMuseVoice(id, text) }
     }
@@ -1254,6 +1279,7 @@ class MainActivity : MuseActivity() {
         })
     }
     private fun museClock(link: MuseConnection, requestId: String, command: String, params: org.json.JSONObject) {
+        if (command in dev.cameronpak.muser1.transport.CharmCommands.specs) { museCharm(link, requestId, command, params); return }
         if (command.startsWith("display.show_")) {
             val kind = command.removePrefix("display.show_")
             val missing = when (kind) { "weather" -> listOf("condition", "temperature"); "score" -> listOf("away_team", "home_team", "away_score", "home_score"); else -> listOf("title", "body") }
@@ -1380,6 +1406,165 @@ class MainActivity : MuseActivity() {
             }
         }
     }
+    // Local addition: what Muse may do here as on a Charm, beyond cards and clocks (transport/CharmCommands.kt).
+    private fun museCharm(link: MuseConnection, requestId: String, command: String, params: org.json.JSONObject) {
+        fun answer(payload: org.json.JSONObject) = link.commandResult(requestId, true, payload)
+        fun refuse(why: String) = link.commandResult(requestId, false, error = why)
+        fun json() = org.json.JSONObject()
+        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+        try {
+            when (command) {
+                "notes.open" -> {
+                    if (!simpleMode) { refuse("not_available: the owner uses the older interface"); return }
+                    if (inCall || recording) { refuse("busy: the microphone is in use"); return }
+                    val dark = asleepLink
+                    wakeScreen(); stayAwake()
+                    screen.postDelayed({ screen.openNotes() }, if (dark) 1500L else 0L)
+                    answer(json().put("opened", true).put("recording", false).put("next", "Tell the owner to tap the red button to begin."))
+                }
+                "device.settings" -> { changeSettings(params); answer(settingsNow()) }
+                "device.location" -> {
+                    if (!locationShared) { refuse("not_allowed: the owner has not switched on Settings > Security > Location for Muse"); return }
+                    scope.launch {
+                        // Android gives a position only to an app that is on the screen.
+                        if (asleepLink) { wakeScreen(); delay(1500) }
+                        try {
+                            val fix = ClockWeather.locate(this@MainActivity)
+                            answer(json().put("latitude", fix.latitude).put("longitude", fix.longitude).put("accuracy_m", if (fix.hasAccuracy()) fix.accuracy.toInt() else org.json.JSONObject.NULL)
+                                .put("age_s", (android.os.SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) / 1_000_000_000L))
+                        } catch (_: Exception) { currentCoroutineContext().ensureActive(); refuse("no_position: the device could not find out where it is. It may be indoors") }
+                    }
+                }
+                "device.ring" -> {
+                    val seconds = params.optInt("seconds", 60)
+                    require(seconds in 0..120) { "seconds must be 0 to 120" }
+                    val lost = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+                    if (seconds == 0) { found(); answer(json().put("ringing", false)); return }
+                    if (inCall) { refuse("busy: the owner is on a live call on this device"); return }
+                    val message = params.optString("message").let { if (it == "null") "" else it.trim().take(120) }
+                    lost.edit().putString("lost_message", message.ifBlank { tr("Here I am!") }).apply()
+                    val dark = asleepLink
+                    wakeScreen(); stayAwake(); Chime.ring(this, (seconds * 2 / 3).coerceAtLeast(1))
+                    screen.postDelayed({ showLostCard() }, if (dark) 1500L else 0L)
+                    answer(json().put("ringing", true).put("seconds", seconds))
+                }
+                "space.set" -> {
+                    val space = SpaceStore.read(params, System.currentTimeMillis())
+                    if (!SpaceStore(this).put(space)) { refuse("full: there is room for ${SpaceStore.MOST} cards. Remove one with space.remove first"); return }
+                    spacesPage?.refresh()
+                    if (params.optBoolean("show") && !locked && !recording && !inCall && !screen.noteRunning) {
+                        val dark = asleepLink
+                        wakeScreen(); stayAwake(); screen.postDelayed({ openSpaces(space.id) }, if (dark) 1500L else 0L)
+                    } else if (!asleepLink) screen.flashPill("Space updated: ${space.title}", 4000)
+                    answer(json().put("id", space.id).put("saved", true))
+                }
+                "space.list" -> answer(json().put("spaces", org.json.JSONArray(SpaceStore(this).all().map {
+                    json().put("id", it.id).put("title", it.title).put("value", it.value).put("body", it.body).put("updated_ms", it.updated) })))
+                "space.remove" -> {
+                    if (!SpaceStore(this).remove(params.optString("id"))) { refuse("not_found: no card has that id. space.list shows them"); return }
+                    spacesPage?.refresh(); answer(json().put("removed", true))
+                }
+            }
+        } catch (error: IllegalArgumentException) { refuse("invalid_params: " + (error.message ?: "check the values")) }
+        // Android may refuse a change of volume, and a disk may be full. Neither is worth losing the home screen for.
+        catch (error: Exception) { android.util.Log.w("MuseR1", "$command failed", error); refuse("failed: the device could not do it (" + error.javaClass.simpleName + ")") }
+    }
+
+    /** All values are checked before the first is applied, so a wrong one changes nothing. */
+    private fun changeSettings(params: org.json.JSONObject) {
+        val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+        fun has(key: String) = params.has(key) && !params.isNull(key)
+        fun number(key: String, allowed: (Int) -> Boolean, rule: String): Int? = if (!has(key)) null else params.optInt(key, Int.MIN_VALUE).also { require(allowed(it)) { "$key must be $rule" } }
+        fun switch(key: String): Boolean? = if (!has(key)) null else requireNotNull(params.opt(key).toString().toBooleanStrictOrNull()) { "$key must be true or false" }
+        fun word(key: String, allowed: List<String>): String? = if (!has(key)) null else params.optString(key).lowercase().also { require(it in allowed) { "$key must be one of " + allowed.joinToString(", ") } }
+        val volume = number("volume_percent", { it in 0..100 }, "0 to 100")
+        val brightness = number("brightness_percent", { it == 0 || it in 10..100 }, "10 to 100, or 0")
+        val size = number("text_size", { it in 1..5 }, "1 to 5")
+        val timeout = number("screen_timeout_seconds", { it in listOf(0, 30, 60, 120, 300) }, "0, 30, 60, 120 or 300")
+        val spoken = switch("spoken_replies"); val turns = switch("turn_when_upside_down")
+        val colour = word("colour_correction", ColourFix.entries.map { it.key }); val press = word("double_press", listOf("call", "camera"))
+        volume?.let { val audio = getSystemService(AudioManager::class.java)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * it / 100f), 0); adjustMediaVolume(0) }
+        brightness?.let { AppBrightness.set(this, if (it == 0) ScreenBrightness.SYSTEM else it) }
+        size?.let(::setTextStep)
+        ui.edit().apply { timeout?.let { putInt("screen_timeout", it) }; turns?.let { putBoolean("turn_over", it) }; press?.let { putString("double_press", it) } }.apply()
+        colour?.let { setColourFix(ColourFix.of(it)) }
+        if (spoken != null && spoken == quietMode) toggleReplyMute()
+        if (brightness != null || timeout != null) stayAwake()
+        screen.refreshSettings()
+    }
+    private fun settingsNow(): org.json.JSONObject {
+        val audio = getSystemService(AudioManager::class.java); val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+        return org.json.JSONObject().put("volume_percent", audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1))
+            .put("spoken_replies", !quietMode).put("brightness_percent", AppBrightness.level(this).let { if (it == ScreenBrightness.SYSTEM) 0 else it })
+            .put("text_size", textStep()).put("colour_correction", ColourFix.chosen(this).key).put("screen_timeout_seconds", ui.getInt("screen_timeout", 120))
+            .put("turn_when_upside_down", turnsOver).put("double_press", ui.getString("double_press", "call"))
+    }
+    private fun textStep() = ReadingSettings.size(this).let { now -> ReadingSettings.sizes.indices.minByOrNull { kotlin.math.abs(ReadingSettings.sizes[it] - now) }!! + 1 }
+    private fun setTextStep(step: Int) {
+        getSharedPreferences("reading", MODE_PRIVATE).edit().putFloat("size", ReadingSettings.sizes[step - 1]).apply()
+        screen.refreshTextSize(); if (hasConversation) renderConversation()
+    }
+    private var colourRoot: View? = null
+    private fun setColourFix(fix: ColourFix) {
+        getSharedPreferences("gadget_ui", MODE_PRIVATE).edit().putString("colour_fix", fix.key).apply()
+        colourRoot?.let(fix::apply)
+    }
+    /** Android's own screen reader, if this system has one: the accessibility service that speaks. */
+    private fun screenReader() = getSystemService(android.view.accessibility.AccessibilityManager::class.java).installedAccessibilityServiceList
+        .firstOrNull { it.feedbackType and android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN != 0 }
+    private fun openScreenReader() {
+        if (screenReader() == null) { screen.flashPill("No screen reader is installed", 4000); return }
+        leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    /** The owner's switch, which counts only together with Android's permission. */
+    private val locationShared get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("share_location", false) && ClockWeather.permitted(this)
+    private fun toggleLocation() {
+        val on = !locationShared
+        getSharedPreferences("gadget_ui", MODE_PRIVATE).edit().putBoolean("share_location", on).apply()
+        if (on && !ClockWeather.permitted(this)) { leftForCamera = true; ClockWeather.request(this) }
+    }
+
+    private var spacesPage: SpacesPage? = null
+    private fun openSpaces(id: String? = null) {
+        screen.setLocked(false)
+        val page = SpacesPage(this, AvatarSync.accentBright(this), SpaceStore(this)) { spacesPage = null; screen.hideOverlay() }
+        page.refresh(id); spacesPage = page; screen.showOverlay(page); stayAwake()
+    }
+    private fun openHistory() {
+        val page = ChatHistoryPage(this, AvatarSync.accentBright(this)) { screen.hideOverlay() }
+        screen.showOverlay(page); stayAwake()
+        val link = connection
+        if (link == null || !connected) { page.say("Not connected to Muse"); return }
+        scope.launch {
+            try { page.show(withContext(Dispatchers.IO) { link.recentChat(200, noteParts().toSet()).takeLast(60) }) }
+            catch (error: Exception) { currentCoroutineContext().ensureActive(); android.util.Log.i("MuseR1", "history: " + error.javaClass.simpleName); page.say("Could not load the history") }
+        }
+    }
+    private fun showUnsentNotes() {
+        val count = unsentNotes().size
+        val box = MuseAlertDialogBuilder(this).setTitle("Unsent notes").setNegativeButton("Close", null)
+            .setMessage(if (count == 0) "Nothing is waiting. Notes recorded without a connection are kept here until they can be sent." else "These notes go to Muse as soon as it is connected. Deleting them cannot be undone.")
+        if (count > 0) box.setPositiveButton("Delete") { _, _ -> waitingNotes().forEach { it.delete() }; screen.refreshSettings() }
+        box.show()
+    }
+
+    /** The page with the message for whoever finds the device. It comes back until someone taps Found it. */
+    private fun showLostCard() {
+        val message = getSharedPreferences("gadget_ui", MODE_PRIVATE).getString("lost_message", null) ?: return
+        if (foundCard?.isAttachedToWindow == true || inCall) return
+        screen.setLocked(false)
+        foundCard = FindCard(this, message) { found() }.also { screen.showOverlay(it); screen.pinnedOverlay = it }
+    }
+    private var foundCard: FindCard? = null
+    private fun found() {
+        Chime.stop()
+        getSharedPreferences("gadget_ui", MODE_PRIVATE).edit().remove("lost_message").apply()
+        screen.pinnedOverlay = null
+        foundCard?.let { screen.hideOverlay(it) }; foundCard = null
+    }
+
     private fun openLink(url: String) {
         if (!url.startsWith("http")) return
         leftForCamera = true // keep the Muse link while the page is open
@@ -1491,15 +1676,19 @@ class MainActivity : MuseActivity() {
      */
     private val notesDir get() = java.io.File(filesDir, "notes").apply { mkdirs() }
     private var noteRetry: Job? = null
-    private fun sendVoiceNote(wav: ByteArray) {
-        val file = java.io.File(notesDir, "note-" + System.currentTimeMillis() + ".wav")
-        try { file.writeBytes(wav) } catch (_: Exception) { screen.flashPill("The voice note could not be saved"); return }
+    private fun waitingNotes() = notesDir.listFiles()?.filter { NoteFiles.part(it.name) != null }?.sortedBy { it.name } ?: emptyList()
+    private fun unsentNotes() = waitingNotes().groupBy { NoteFiles.part(it.name)!!.note }
+    /** The turn that carries a part of a long note other than its last. It is not worth a place in the conversation. */
+    private var notePartTurn: ConversationTurn? = null
+    private fun noteQueued(parts: Int) {
+        android.util.Log.i("MuseR1", "note: queued, $parts parts")
         if (connection == null || !connected) screen.flashPill("Note saved. Sending when connected", 6000)
         else if (recording || sending) screen.flashPill("Note saved. Sending next", 5000)
         sendWaitingNotes()
     }
     private fun sendWaitingNotes() {
-        val file = notesDir.listFiles()?.filter { it.name.endsWith(".wav") }?.minByOrNull { it.name } ?: return
+        val file = waitingNotes().firstOrNull() ?: return
+        val part = NoteFiles.part(file.name)!!
         val current = connection
         if (current == null || !connected) return                     // tried again when the link is back
         if (recording || sending) {
@@ -1507,23 +1696,41 @@ class MainActivity : MuseActivity() {
             return
         }
         val wav = try { file.readBytes() } catch (_: Exception) { file.delete(); return }
-        android.util.Log.i("MuseR1", "note: sending " + wav.size + " bytes, " + ((notesDir.listFiles()?.size ?: 1) - 1) + " more waiting")
-        stayAwake()
+        android.util.Log.i("MuseR1", "note: sending " + wav.size + " bytes, " + (waitingNotes().size - 1) + " more waiting")
+        // Only the answer to the closing message is for the owner. A note queued by an older version has no such message.
+        val quiet = !part.closing && waitingNotes().any { other -> NoteFiles.part(other.name)!!.let { it.note == part.note && it.closing } }
+        if (!quiet) stayAwake()
         startVoiceTurn()
+        val words = when {
+            part.opening -> "I am about to send a voice note from my Rabbit r1. Number of recordings: ${part.of}. Until I write that it is complete, do nothing with them and answer each one only with: OK"
+            part.closing -> "The voice note is complete. Put all its recordings together and save them as one note, then answer with a short summary and the tasks you found."
+            else -> null
+        }?.let(::tr)
+        if (words != null) { transcriptPending = false; if (part.closing) activeTurn?.user = words }
+        if (quiet) { notePartTurn = activeTurn; replySpeechStopped = true; transcriptPending = false }
+        renderConversation()
+        if (!part.opening && !part.closing && part.of > 1) screen.flashPill("Note: part ${part.number} of ${part.of}", 5000)
         val thisTurn = turn
         sendJob = scope.launch {
             try {
                 startReplyWaiting()
-                val userId = withContext(Dispatchers.IO) { current.sendVoice(wav, tr("This is a voice note I recorded on my Rabbit r1. Keep what matters from it and reply briefly.")) }
+                val userId = withContext(Dispatchers.IO) { if (words != null) current.sendText(words) else current.sendVoice(wav) }
                 file.delete()
                 android.util.Log.i("MuseR1", "note: sent")
-                if (notesDir.listFiles()?.isNotEmpty() == true) { noteRetry?.cancel(); noteRetry = scope.launch { delay(15_000); sendWaitingNotes() } }
+                if (quiet) {
+                    rememberNotePart(userId)
+                    // The part is with Muse whatever it answers, so a missing answer must not hold up the rest for long.
+                    val partTurn = notePartTurn
+                    scope.launch { delay(60_000); if (partTurn != null && activeTurn === partTurn && notePartTurn === partTurn) receiveReply("", "", true) }
+                }
+                if (waitingNotes().isNotEmpty()) { noteRetry?.cancel(); noteRetry = scope.launch { delay(15_000); sendWaitingNotes() } }
                 if (connection === current && turn == thisTurn && transcriptPending) fetchTranscript(current, userId, thisTurn)
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 android.util.Log.i("MuseR1", "note: send failed " + error.javaClass.simpleName)
                 if (connection === current && turn == thisTurn) {
                     sending = false; replySpeechStopped = true; speech.stop(); transcriptPending = false; turnTimeout?.cancel()
+                    dropNotePart()
                     releaseScreenAwake(); updateStatus("SEND FAILED"); screen.flashPill("Note kept. It will be sent later", 6000)
                 }
             }
@@ -1534,7 +1741,26 @@ class MainActivity : MuseActivity() {
 
     private var renderPending = false
     private var historySavedAt = 0L
+    /** The messages that carried a part of a long note, so that the history page can leave them out. */
+    private fun noteParts() = getSharedPreferences("note_parts", MODE_PRIVATE).getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
+    private fun rememberNotePart(id: String?) {
+        if (!id.isNullOrBlank()) getSharedPreferences("note_parts", MODE_PRIVATE).edit().putString("ids", (noteParts() + id).takeLast(400).joinToString(",")).apply()
+    }
+    /** Takes the turn of a note's part out of the conversation again. */
+    private fun dropNotePart() {
+        val part = notePartTurn ?: return
+        notePartTurn = null
+        history.removeAll { it === part }; if (activeTurn === part) activeTurn = null
+        historyStore.save(history); renderConversation()
+    }
     private fun receiveReply(id: String, text: String, done: Boolean) {
+        if (activeTurn != null && activeTurn === notePartTurn) {
+            // "OK" to one part of a long note: send the next without lighting the screen or saying a word.
+            if (!done) return
+            clearReplyWaiting(); sending = false; turnTimeout?.cancel(); dropNotePart(); updateStatus("REPLY RECEIVED")
+            noteRetry?.cancel(); noteRetry = scope.launch { delay(1500); sendWaitingNotes() }
+            return
+        }
         wakeScreen()
         stayAwake()
         val current = activeTurn ?: return
@@ -1565,7 +1791,9 @@ class MainActivity : MuseActivity() {
             }
         }
         if (done) {
+            val long = screen.workingFor > 30_000
             sending = false; turnTimeout?.cancel(); updateStatus("REPLY RECEIVED")
+            if (long) screen.triumph()
             if (simpleMode && fullReply.length > LONG_ANSWER) screen.post { screen.openAnswer() }
             if (current.replies.getValue(id).isBlank() && continuous) { stopContinuous(); return }
             if (quietMode || replySpeechStopped || !speech.hasPlayback) {
@@ -1624,7 +1852,12 @@ class MainActivity : MuseActivity() {
         resumePhoneLink()
         if (::screen.isInitialized) { lockJob?.cancel(); screen.setLocked(false); screen.music.start(); watchClock()
             if (bluetoothPage.view.isAttachedToWindow) bluetoothPage.start() }
-        if (::screen.isInitialized && wokeFromStop) { wokeFromStop = false; screen.postDelayed({ screen.wake() }, 400) }
+        if (::screen.isInitialized && wokeFromStop) {
+            wokeFromStop = false
+            val away = if (stoppedAt == 0L) Long.MAX_VALUE else android.os.SystemClock.elapsedRealtime() - stoppedAt
+            screen.postDelayed({ screen.wake(away) }, 400)
+        }
+        if (simpleMode) showLostCard()
         stayAwake()
         if (BuildConfig.DEMO) { networkStatus.showDemo(); showOfflineDemo(); return }
         networkStatus.start()
@@ -1944,7 +2177,11 @@ class MainActivity : MuseActivity() {
     /** The side button, pressed once during a call: hang up. False when there is no call. */
     internal fun sideButtonEndsCall(): Boolean { if (!inCall) return false; endCall(); screen.hideOverlay(); screen.flashPill("Call ended", 3000); return true }
     /** The side button, pressed twice quickly: call Muse. */
-    internal fun sideButtonCall() { if (simpleMode) startVideoCall() }
+    internal fun sideButtonCall() {
+        if (!simpleMode || foundCard?.isAttachedToWindow == true) return // the card stays until Found it is tapped
+        screen.pauseNote()
+        if (getSharedPreferences("gadget_ui", MODE_PRIVATE).getString("double_press", "call") == "camera") screen.onCamera() else startVideoCall()
+    }
 
     /**
      * Local addition: a video call. Muse's live picture of the avatar fills the screen and its mouth moves as it
@@ -2087,6 +2324,10 @@ class MainActivity : MuseActivity() {
         disconnect()
         store.forgetDevice()
         activeTurn = null; history.clear(); historyStore.save(history)
+        screen.forgetNote(); SpaceStore(this).clear(); found()
+        getSharedPreferences("note_parts", MODE_PRIVATE).edit().clear().apply()
+        // Whoever pairs the device next decides about their own position.
+        getSharedPreferences("gadget_ui", MODE_PRIVATE).edit().remove("share_location").apply()
         listOf(java.io.File(filesDir, "avatar"), notesDir, mediaDir).forEach { dir -> dir.listFiles()?.forEach { it.delete() } }
         getSharedPreferences("avatar_sync", MODE_PRIVATE).edit().clear().apply()
         screen.message.text = ""; screen.refreshAvatar(); screen.showIdle()
@@ -2244,6 +2485,7 @@ class MainActivity : MuseActivity() {
 
     internal fun beginSideButtonRecording(): Boolean {
         if (inCall) return false          // the call has the microphone
+        screen.pauseNote()                // and a note gives it up
         // Wi-Fi to Muse comes first: it carries cards, pictures and text. The phone link takes over when it is down.
         // Voice over the phone link is quicker than a recording sent through the tunnel, so a turn still goes that way.
         if (gadgetReady && (!connected || connection?.viaTunnel == true) && !recording) {
@@ -2538,7 +2780,7 @@ class MainActivity : MuseActivity() {
         continuous = false; resumeListening?.cancel(); sendJob?.cancel()
         if (recording) finishRecording(false)
         connected = false; sending = false; museBusy = false; replySpeechStopped=true; speech.stop(); turnTimeout?.cancel(); transcriptFetch?.cancel()
-        transcriptPending = false
+        transcriptPending = false; dropNotePart()
         if (hasConversation && !recording) renderConversation()
         releaseScreenAwake();val previous=connection;connection=null;previous?.close()
     }
@@ -2563,7 +2805,8 @@ class MainActivity : MuseActivity() {
         super.onPause()
     }
     override fun onStop() {
-        wokeFromStop = true
+        wokeFromStop = true; stoppedAt = android.os.SystemClock.elapsedRealtime()
+        screen.pauseNote(); screen.rest()
         settingsDialog?.dismiss()
         quickDialog?.dismiss()
         composer?.dismiss()

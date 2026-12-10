@@ -215,23 +215,54 @@ internal class ReplyTracker(
         }
     }
 
-    private fun replyText(payload: JSONObject): String {
-        for (key in listOf("display_text", "content")) {
-            (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }?.let { return it }
-        }
-        // Current servers return structured transcript messages instead of legacy display_text.
-        val messages = payload.optJSONObject("transcript")?.optJSONArray("messages") ?: return ""
-        return (0 until messages.length()).mapNotNull { index ->
-            val message = messages.optJSONObject(index) ?: return@mapNotNull null
-            if (message.optString("role") != "assistant") return@mapNotNull null
-            val blocks = message.optJSONArray("content") ?: return@mapNotNull null
-            (0 until blocks.length()).mapNotNull { blockIndex ->
-                val block = blocks.optJSONObject(blockIndex) ?: return@mapNotNull null
-                if (block.optString("type") == "text") block.opt("text") as? String else null
-            }.joinToString("")
-        }.filter { it.isNotEmpty() }.joinToString("\n\n")
-    }
 }
+
+private fun replyText(payload: JSONObject): String {
+    for (key in listOf("display_text", "content")) {
+        (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }?.let { return it }
+    }
+    // Current servers return structured transcript messages instead of legacy display_text.
+    val messages = payload.optJSONObject("transcript")?.optJSONArray("messages") ?: return ""
+    return (0 until messages.length()).mapNotNull { index ->
+        val message = messages.optJSONObject(index) ?: return@mapNotNull null
+        if (message.optString("role") != "assistant") return@mapNotNull null
+        val blocks = message.optJSONArray("content") ?: return@mapNotNull null
+        (0 until blocks.length()).mapNotNull { blockIndex ->
+            val block = blocks.optJSONObject(blockIndex) ?: return@mapNotNull null
+            if (block.optString("type") == "text") block.opt("text") as? String else null
+        }.joinToString("")
+    }.filter { it.isNotEmpty() }.joinToString("\n\n")
+}
+
+/** One message of the owner's conversation with Muse, on whichever device it was written. */
+internal data class ChatLine(val own: Boolean, val text: String)
+/** The messages in an answer from the history route, oldest first. Messages without words, such as a photo, are left out. */
+/** `noteParts`: ids of the owner's messages that carried a part of a long voice note, which are left out with Muse's answer to each. */
+internal fun chatLines(history: JSONObject, noteParts: Set<String> = emptySet()): List<ChatLine> {
+    val events = history.optJSONObject("result")?.optJSONArray("chat_events") ?: return emptyList()
+    val seen = HashSet<String>()
+    val lines = (0 until events.length()).mapNotNull { events.optJSONObject(it) }.sortedByDescending { it.optLong("seq") }.mapNotNull { event ->
+        val own = when (event.optString("event_name")) { "message.user" -> true; "message.assistant" -> false; else -> return@mapNotNull null }
+        val payload = event.optJSONObject("payload")
+        // A message can be listed twice, the later time with its final words.
+        val id = event.optString("message_id").ifBlank { payload?.optString("message_id").orEmpty() }.ifBlank { payload?.optString("id").orEmpty() }
+        val text = if (own) transcriptionText(event) ?: payload?.let(::transcriptionText) else (payload?.let(::replyText).orEmpty().ifBlank { replyText(event) })
+        // A part counts even before its words are known: the answer after it has to go too.
+        if (text.isNullOrBlank() && !(own && id in noteParts)) return@mapNotNull null
+        if (id.isNotBlank() && !seen.add("$own$id")) null else id to ChatLine(own, text.orEmpty().trim())
+    }.reversed()
+    var afterPart = false
+    return lines.filter { (id, line) ->
+        val dropped = if (line.own) id in noteParts else afterPart
+        afterPart = line.own && dropped
+        !dropped
+    }.map { it.second }
+}
+/** Whether a message Muse sent by itself can be its answer to a part of a long note, which asks for an OK. */
+internal fun isNotePartAnswer(text: String, answersNothing: Boolean) =
+    if (answersNothing) bareOk.matches(text) else startsOk.containsMatchIn(text)
+private val bareOk = Regex("\\W*ok(ay)?\\W*", RegexOption.IGNORE_CASE)
+private val startsOk = Regex("^\\W*ok(ay)?\\b", RegexOption.IGNORE_CASE)
 
 /** The ESP32 history path exposes WAV transcription only on the exact acknowledged user message. */
 internal fun userTranscript(history: JSONObject, messageId: String): String? {

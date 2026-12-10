@@ -17,6 +17,7 @@ One Android app, package `dev.cameronpak.muser1`, plain Kotlin views, no UI fram
 | `gadget/GadgetSession.kt` | The phone link's protocol: commands from the Muse phone app over Bluetooth, the ownership proof, the sealed hand-over of the token pair, talk turns and reply audio. No Android types. |
 | `gadget/GadgetAudio.kt` | The phone link's microphone and speaker: 16 kHz LC3. |
 | `pairing/PairingServer.kt` | Also serves the phone link: one Bluetooth server with the setup service and the gadget service, advertised from one address. |
+| `transport/CharmCommands.kt` | Descriptions of the commands that give Muse what a Charm lets it do: settings, notes, spaces, location, finding the device. `MainActivity.museCharm` carries them out. |
 | `transport/Unhandled.kt` | Counts commands and event types Muse sends that the app does not handle. |
 | `CredentialStore.kt` | Token and pairing secrets, encrypted with an Android Keystore key. |
 | `AvatarSync.kt` | Fetches the account's avatar still, clips and colour; rechecks every few minutes. |
@@ -57,6 +58,9 @@ Protocol notes:
 | File | Job |
 |---|---|
 | `MainActivity.kt` | Owns the connection, a turn's life cycle, speech, settings, sleep and wake, test hooks. Large; also holds the older interface. |
+| `VoiceNotes.kt`, `NoteFiles.kt` | The voice-note recorder and its files. A note is written as WAV parts of under a minute and queued for sending under names that carry the part number. |
+| `Spaces.kt`, `ChatHistoryPage.kt` | Pages laid over the avatar: the cards Muse keeps here, and the history of the whole conversation. Also the card shown while the device is being looked for. |
+| `ColourFix.kt`, `Chime.kt` | Colour correction of the main screen; a bell at full volume. |
 | `MuseScreen.kt` | The simple-mode screen: avatar, captions, conversation bubbles, cards in the chat, lock, tumble, music pill, overlays. |
 | `AvatarVideo.kt`, `AvatarClip.kt` | Loop the avatar clips from memory, evenly paced and faded. Show a clip with a light backdrop in a cutout. |
 | `UiText.kt`, `ItalianText.kt` | Korean, Japanese and English sit side by side at each call; Italian is looked up by the English text. |

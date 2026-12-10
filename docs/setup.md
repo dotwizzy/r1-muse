@@ -68,12 +68,38 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 |---|---|
 | Hold side button, speak, release | Sends the recording to Muse. |
 | Tap side button | Turns the screen off and locks, after a wait of 0.4 seconds. Tap again to wake. In another app: back. |
-| Double press side button | Starts a live call with Muse (experimental). |
+| Double press side button | Starts a live call with Muse (experimental), or opens the camera: **Settings > Device > Double press**. |
 | Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
+| Swipe left on the avatar | Opens Spaces: the cards Muse keeps for you. |
+| Swipe down from the top | Opens the history: the latest messages with Muse from all your devices. |
 | Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
 | Turn the R1 upside down | The avatar tumbles and the screen rotates. **Settings > Turn when upside down** switches this off. Android's own rotation setting has no effect on it. |
+
+## Voice Notes
+
+Open the tray and select the waveform, or ask Muse to take notes. Recording starts only with a tap on the red button, after a chime at full volume that tells the people nearby.
+
+| Input | Result |
+|---|---|
+| Pause button, lock, leaving the page, or R1 laid face down | The note pauses. It stays on the R1, also if the app closes. |
+| Red button | Goes on with the note. |
+| Check mark | Sends the note to Muse. Without a connection it waits: **Settings > Agent > Unsent notes**. |
+| Cross, twice | Deletes the note. |
+
+A note lasts up to three hours. Muse takes about a minute of sound in one message, so a longer note goes out as several messages, cut where nobody speaks. Muse does not get words sent along with a recording, so a short message before the recordings asks it to wait, and one after them asks it to save the note and sum it up. Each message is a turn with Muse and counts towards the account's usage: an hour is about 67 turns. The R1 shows only the last answer.
+
+## Asking Muse to Change the R1
+
+Muse can do these when asked. The commands are in `transport/CharmCommands.kt`.
+
+| Ask for | Effect |
+|---|---|
+| Louder, silent mode, brighter, larger text, colour correction, screen timeout, what a double press does | Changes the setting. All of them are in **Settings** too. |
+| A space, such as a daily quote | Adds or updates a card in Spaces. |
+| Something nearby | Muse reads the R1's position. Off until you turn on **Settings > Security > Location for Muse**. |
+| Finding the R1, from the Muse phone app | The R1 rings at full volume and shows a message until someone selects **Found it**. |
 
 ## Phone Link
 
@@ -108,6 +134,9 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 
 ## Known Limitations
 
+- Spaces are kept on the R1. Spaces made in the Muse app on another device do not appear, because the gadget interface does not offer them.
+- A lost R1 can ring and show a message. It cannot be locked or erased from a distance.
+- Colour correction covers this app's main screen, not the camera or Android's own screens.
 - Tested with one avatar. Other avatar shapes are untested in the tumble animation.
 - The avatar cutout is centred. An avatar that sits off-centre in its animation loses part of itself at a tight cut.
 - An avatar with a light backdrop can show as a full square for a moment on the first launch after an update.

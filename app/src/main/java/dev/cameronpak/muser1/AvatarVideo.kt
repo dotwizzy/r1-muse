@@ -76,13 +76,13 @@ internal class AvatarVideo(context: Context) : View(context) {
     /** Clips that will be wanted at a moment's notice. Reading one takes about two seconds, so they are read ahead. */
     fun prepare(files: List<File>) { ahead = files.map(::key); ahead.forEach { if (clips[it] == null) read(it) } }
     private var ahead = emptyList<Key>()
-    /** Play a clip once over the looping one, then return to it. */
-    fun playOnce(clip: File, done: () -> Unit = {}) {
+    /** Play a clip once over the looping one, then return to it. It is dropped if it takes longer than `within` to read. */
+    fun playOnce(clip: File, within: Long = 2500, done: () -> Unit = {}) {
         finishOnce()
         once = key(clip); afterOnce = done
         // A clip that is not ready soon would come too late to mean anything.
         val wanted = once
-        postDelayed({ if (once == wanted && shown != wanted) { finishOnce(); update() } }, 2500)
+        postDelayed({ if (once == wanted && shown != wanted) { finishOnce(); update() } }, within)
         update()
     }
     private fun finishOnce() {
@@ -102,6 +102,7 @@ internal class AvatarVideo(context: Context) : View(context) {
         // Until the new one is ready the old one runs on, unless its file is gone: that is another avatar's clip.
         val next = clips[wanted] ?: run { if (shown?.let { !File(it.path).exists() } == true) stop(); return }
         leaving = showing; shown = wanted; clip = next; startedAt = SystemClock.uptimeMillis()
+        trim() // a clip played once is not worth its memory afterwards
         onPlaying(true); onBackdrop(next.pale)
         invalidate()
     }
@@ -166,6 +167,8 @@ internal class AvatarVideo(context: Context) : View(context) {
     }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); if (isVisible) invalidate() }
 
+    /** Whether a clip is being played once just now. */
+    val isBusy get() = once != null
     /** Whether there is a picture for [getBitmap]. */
     val isAvailable get() = showing != null
     /** A small copy of the picture now on screen. */
