@@ -34,6 +34,9 @@ With the key map, haretic's own side-button actions (taskbar, back) no longer wo
 4. Turn **Rooted debugging** off and restart the R1.
 5. `adb shell dumpsys input | grep r1-muse-side` must print a line.
 
+6. In haretic's settings, set **Radios in sleep > Turn radios off after** to **Never**. Out of the box, haretic switches Wi-Fi and Bluetooth off after the screen has been off for 10 minutes on battery. Muse and the phone link would stop until the screen comes on.
+7. In **Performance**, keep **Balanced** and leave **Extreme battery saver** off: the saver switches Bluetooth off.
+
 `scripts/setup-haretic.sh --remove` gives the button and the wheel back to haretic.
 
 ## Phone link
