@@ -51,7 +51,7 @@ internal class CallAudio(private val rate: Int = 24000) : VoiceLink.Audio {
     /** False when the microphone or speaker could not be opened. */
     val ready get() = record.state == AudioRecord.STATE_INITIALIZED && track.state == AudioTrack.STATE_INITIALIZED
 
-    fun start() { record.startRecording(); track.play(); player.start() }
+    fun start() { TopShield.cover(); record.startRecording(); track.play(); player.start() }
     override fun read(): ByteArray? {
         val frame = ByteArray(frameBytes); var at = 0
         while (at < frame.size) { val n = record.read(frame, at, frame.size - at); if (n <= 0) return null; at += n }

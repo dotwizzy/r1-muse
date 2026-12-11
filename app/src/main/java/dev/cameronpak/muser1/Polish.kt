@@ -185,13 +185,13 @@ internal class CutPicker(context: Context, private var shape: Int, private var v
  */
 @SuppressLint("ViewConstructor")
 internal class AnswerCard(context: Context, private val kind: String, private val data: org.json.JSONObject, private val accent: Int,
-                          private val picture: android.graphics.Bitmap?, private val onDone: () -> Unit) : View(context) {
+                          private val picture: android.graphics.Bitmap?, stays: Boolean = false, private val onDone: () -> Unit) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
     private val born = android.os.SystemClock.uptimeMillis()
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private fun word(key: String) = data.optString(key).let { if (it == "null") "" else it.trim() }
-    init { defaultFocusHighlightEnabled = false; postDelayed({ if (isAttachedToWindow) onDone() }, 20_000) }
+    init { defaultFocusHighlightEnabled = false; if (!stays) postDelayed({ if (isAttachedToWindow) onDone() }, 20_000) }
     private fun fit(s: String, room: Float) = android.text.TextUtils.ellipsize(s, android.text.TextPaint(text), room, android.text.TextUtils.TruncateAt.END).toString()
     private fun cloud(c: Canvas, x: Float, y: Float, s: Float, alpha: Int) {
         p.shader = null; p.color = Color.argb(alpha, 255, 255, 255)

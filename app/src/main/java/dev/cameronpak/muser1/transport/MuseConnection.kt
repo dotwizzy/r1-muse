@@ -34,6 +34,8 @@ Battery: device.health reports the battery level and whether it is charging.
 
 Alarms and timers: this device has its own. Use clock.set_timer for "a timer for N minutes/seconds" and clock.set_alarm for "wake me at 7". They ring on the device itself with a card, sound, Stop and Snooze, even with its screen off. Prefer them over reminding the owner by message, and never say the device has no alarm.
 
+Reminders: whenever the owner asks to be reminded of something at a time, wherever they ask it (here, on the phone or on the web), also call clock.set_reminder on this device, at once, besides any reminder you keep yourself. It is not an alarm: at that time the screen lights up with the text, with one sound and a vibration. A message from you alone is easily missed here.
+
 Cards: this device shows full-screen cards the way a Muse Charm does. When the owner asks about the weather, call display.show_weather as well as answering in words. When they ask for a game's score or result, call display.show_score. For a short briefing or reminder worth a glance (tonight's plan, a heads-up), call display.show_card. Keep the spoken answer short when a card carries the facts.
 
 Limits: replies are shown on a very small screen, so short answers read best. It connects over Wi-Fi and stays connected while its screen is off; a message from Muse lights the screen.
@@ -54,6 +56,7 @@ class MuseConnection(
     private val onOutside: (id: String, text: String, unprompted: Boolean) -> Unit = { _, _, _ -> },
     private val onOptions: (messageId: String, widgetId: String, labels: List<String>) -> Unit = { _, _, _ -> },
     private val onActivity: (String) -> Unit = {},
+    private val onElsewhere: () -> Unit = {},
     private val onImages: (id: String, paths: List<String>) -> Unit = { _, _ -> },
     private val onShowImage: (requestId: String, path: String, durationMs: Long) -> Unit = { _, _, _ -> },
     private val onExtra: (kind: String, data: JSONObject) -> Unit = { _, _ -> },
@@ -125,6 +128,13 @@ class MuseConnection(
                     .put("description", "Start a countdown timer on this device. It rings on the device with a card, sound, Stop and Snooze. Use it whenever the owner asks for a timer.")
                     .put("required", JSONObject().put("seconds", JSONObject().put("type", "integer").put("description", "Length in seconds, 1 to 86400.")))
                     .put("optional", JSONObject().put("label", JSONObject().put("type", "string").put("description", "A short name shown on the card, e.g. Pasta.")))
+                    .put("timeout_ms", 15000))
+                .put("clock.set_reminder", JSONObject()
+                    .put("description", "Set a reminder on this device: at the given time the screen lights up with the text, with one short sound and a vibration, also without a connection. It is not an alarm and does not keep ringing. Call it for every reminder the owner asks for, on whichever device they asked, besides any reminder of your own.")
+                    .put("required", JSONObject().put("text", JSONObject().put("type", "string").put("description", "What to remind the owner of, up to 160 characters, in their language."))
+                        .put("hour", JSONObject().put("type", "integer").put("description", "0 to 23, local time."))
+                        .put("minute", JSONObject().put("type", "integer").put("description", "0 to 59.")))
+                    .put("optional", JSONObject().put("date", JSONObject().put("type", "string").put("description", "YYYY-MM-DD, local. Without it: the next time the clock shows that hour and minute.")))
                     .put("timeout_ms", 15000))
                 .put("clock.set_alarm", JSONObject()
                     .put("description", "Set an alarm on this device for the next time the clock shows the given hour and minute, in the device's local time. It rings on the device with a card, sound, Stop and Snooze. Use it whenever the owner asks for an alarm.")
@@ -258,7 +268,7 @@ class MuseConnection(
     private var noise: NoiseCipherPair? = null
     private var subscription = 0L
     private var closed = false
-    private val replies = ReplyTracker(onUserTranscript, onReply).also { it.onOutside = onOutside; it.onOptions = onOptions; it.onActivity = onActivity; it.onImages = onImages; it.onExtra = onExtra; it.log = { line -> note(line) } }
+    private val replies = ReplyTracker(onUserTranscript, onReply).also { it.onOutside = onOutside; it.onOptions = onOptions; it.onActivity = onActivity; it.onElsewhere = onElsewhere; it.onImages = onImages; it.onExtra = onExtra; it.log = { line -> note(line) } }
     private var transcriptAfterSeq = 0L
 
     private class Vm(val token: String, val id: String)

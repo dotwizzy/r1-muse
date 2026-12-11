@@ -46,7 +46,8 @@ class MainActivity : MuseActivity() {
     private val museBusyEnd = Runnable { museBusy = false }
     private fun museActivity(code: String) {
         screen.removeCallbacks(museBusyEnd)
-        museBusy = code == "working"
+        screen.activityClip = code.takeIf { it == "making_something" || it == "waiting_for_subagents" }
+        museBusy = dev.cameronpak.muser1.transport.isWork(code)
         if (!museBusy) screen.activityNote = ""
         if (museBusy) { stayAwake(); screen.postDelayed(museBusyEnd, 180_000) } // never stuck at the laptop
     }
@@ -147,6 +148,10 @@ class MainActivity : MuseActivity() {
     private var sleepRequested = false
     private var sleepLock: android.os.PowerManager.WakeLock? = null
     private val linkWanted get() = foreground === this || asleepLink
+    private val soundEffects get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("sound_effects", true)
+    /** Never in silent mode, on a call or into a recording. The one that says the microphone is open is the exception to the last. */
+    private fun maySound(sound: Sound) = soundEffects && !quietMode && !inCall && ::screen.isInitialized && !screen.noteRunning &&
+        (sound == Sound.LISTEN || !recording && !gadgetTalking)
     private val busy get() = recording || sending || museBusy || speech.hasPlayback || screen.noteRunning
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
     internal fun stayAwake() {
@@ -206,9 +211,9 @@ class MainActivity : MuseActivity() {
         if (!simpleMode) return false
         // As on the Charm: a tap locks (the Muse stands back under a padlock), then the screen goes dark; a tap while
         // the padlock shows unlocks again.
-        if (::screen.isInitialized && screen.isLocked) { lockJob?.cancel(); screen.setLocked(false); stayAwake(); return true }
+        if (::screen.isInitialized && screen.isLocked) { lockJob?.cancel(); screen.setLocked(false); Sounds.play(Sound.UNLOCK); stayAwake(); return true }
         dimJob?.cancel()
-        if (::screen.isInitialized) screen.setLocked(true)
+        if (::screen.isInitialized) { screen.setLocked(true); Sounds.play(Sound.LOCK) }
         lockJob?.cancel(); lockJob = scope.launch { delay(5000); sleepScreen() }
         return true
     }
@@ -554,6 +559,7 @@ class MainActivity : MuseActivity() {
             listOf<View>(deviceStatusRow, modeRow, languageRow, funStatus, cameraBar).forEach { root.removeView(it) }
             screen.onCamera = { cameraButton.performClick() }
             screen.onActivity = { stayAwake() }
+            Sounds.allowed = ::maySound
             screen.onNoteQueued = { parts -> noteQueued(parts) }
             screen.onCards = { openCards() }
             screen.onHistory = { openHistory() }
@@ -565,6 +571,14 @@ class MainActivity : MuseActivity() {
                 val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
                 listOf(
                     SettingsRow("Device", "Sound", { if (quietMode) "Off" else "On" }) { quietButton.performClick() },
+                    // As on the Charm: Sound off keeps what is seen and felt; this keeps notifications for later.
+                    SettingsRow("Device", "Do not disturb", { if (Reminders.doNotDisturb(this)) "On" else "Off" }) {
+                        ui.edit().putBoolean("do_not_disturb", !Reminders.doNotDisturb(this)).apply(); screen.post { showReminders() } },
+                    SettingsRow("Device", "Sound effects", { if (soundEffects) "On" else "Off" }) {
+                        ui.edit().putBoolean("sound_effects", !soundEffects).apply(); Sounds.play(Sound.TRAY) },
+                    // Out of reach by a swipe while this app is in front: see TopShield.
+                    SettingsRow("Device", "Android quick settings") { SideButtonService.instance?.openQuickSettings()
+                        ?: startActivity(Intent(Settings.ACTION_SETTINGS)).also { leftForCamera = true } },
                     SettingsRow("Device", "Wi-Fi and system") { leftForCamera = true; startActivity(Intent(Settings.ACTION_SETTINGS)) },
                     SettingsRow("Appearance", "Theme", { if (AvatarSync.chosenColor(this) == null) "Muse's colour" else "Custom" }) {
                         screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { picked ->
@@ -666,7 +680,11 @@ class MainActivity : MuseActivity() {
         if (simpleMode) ColourFix.chosen(this).takeIf { it != ColourFix.OFF }?.apply(root)
         refreshLanguageControls()
         enterFullscreen()
-        speech = SpeechOutput(this) { state ->
+        speech = SpeechOutput(this) { heard ->
+            // Muse makes speech only for turns that ask for it. Anything else falls back on Android's voice, which haretic
+            // does not have. The words are on the screen, so that is no error: said once, and only if Android's voice was chosen.
+            val state = if (heard == "SPEECH UNAVAILABLE" && (museVoice || noVoiceSaid)) "READY" else heard
+            if (state == "SPEECH UNAVAILABLE") noVoiceSaid = true
             if (sending && (state.contains("실패") || state in setOf("AUDIO BUSY", "AUDIO INTERRUPTED", "SPEECH FAILED", "SPEECH UNAVAILABLE"))) {
                 replySpeechStopped = true
                 if (continuous) stopContinuous()
@@ -759,7 +777,7 @@ class MainActivity : MuseActivity() {
         super.onNewIntent(next);setIntent(next)
         // Local test hook: adb shell am start -n …/.MainActivity --es r1_test tumble|celebrate|wake
         if (BuildConfig.DEBUG) when (next.getStringExtra("r1_test")) { "gadget" -> { startGadgetLink(); return }; "gadget_fresh" -> { startGadgetLink(fresh = true); return }; "classic_fresh" -> { startClassicFresh(); return }; "gadget_stop" -> { pairing?.close(); pairing = null; stopPhoneLink(); return } }
-        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "peek" -> connection?.let { c -> scope.launch(Dispatchers.IO) { val at = next.getStringExtra("path").orEmpty(); if (at.startsWith("workspace/ts-spaces/")) { val b = runCatching { c.file(at, 2 * 1024 * 1024) }.getOrNull(); (String(b ?: ByteArray(0)).take(6000)).chunked(3000).forEach { android.util.Log.i("MuseR1", "peek ${b?.size}: $it") } } } }; "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
+        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "reminder" -> LocalClock.add(this, ClockCommand("alarm", title = next.getStringExtra("text") ?: "Test", at = System.currentTimeMillis() + next.getIntExtra("n", 20) * 1000L)); "cover" -> TopShield.cover(); "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "peek" -> connection?.let { c -> scope.launch(Dispatchers.IO) { val at = next.getStringExtra("path").orEmpty(); if (at.startsWith("workspace/ts-spaces/")) { val b = runCatching { c.file(at, 2 * 1024 * 1024) }.getOrNull(); (String(b ?: ByteArray(0)).take(6000)).chunked(3000).forEach { android.util.Log.i("MuseR1", "peek ${b?.size}: $it") } } } }; "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
     }
     internal val replyMuted get() = quietMode
     internal fun toggleReplyMute() {
@@ -1115,7 +1133,7 @@ class MainActivity : MuseActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) enterFullscreen()
+        if (hasFocus) { enterFullscreen(); TopShield.raise() }
     }
 
     private fun updateStatus(value: String) {
@@ -1200,6 +1218,7 @@ class MainActivity : MuseActivity() {
      * shown and spoken, as the Charm does; answers to things typed on the phone or web are shown only.
      */
     private var connectedAt = 0L
+    private var noVoiceSaid = false
     private var lastOwnTurnAt = 0L
     private val LONG_ANSWER = 260 // characters; past this the answer opens as a bubble to read
     private fun receiveOutside(id: String, text: String, answersNothing: Boolean, afterWake: Boolean = false) {
@@ -1207,7 +1226,8 @@ class MainActivity : MuseActivity() {
         // message of its own. Soon after a question asked here, that is news for the owner too: show and speak it.
         val followUp = !answersNothing && lastOwnTurnAt != 0L && android.os.SystemClock.elapsedRealtime() - lastOwnTurnAt < 15 * 60_000
         // What is said on a call also arrives here as messages. They are kept as the call's written record, without the fuss of news.
-        val unprompted = (answersNothing || followUp) && !callVoice
+        // With Do not disturb the message only goes into the conversation, to be read later.
+        val unprompted = (answersNothing || followUp) && !callVoice && !Reminders.doNotDisturb(this)
         // Screen dark: light it first, and show the message once the Muse is back on screen
         // (shown at once, the waking screen wipes it).
         if (asleepLink && unprompted && !afterWake) { wakeScreen(); screen.postDelayed({ receiveOutside(id, text, answersNothing, true) }, 1500); return }
@@ -1235,9 +1255,10 @@ class MainActivity : MuseActivity() {
         val turn = ConversationTurn()
         turn.replies[id] = text
         history.add(turn); historyStore.save(history)
-        if (unprompted) { if (answersNothing) screen.nextTag = "NEW FROM MUSE"; screen.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+        if (unprompted) { if (answersNothing) screen.nextTag = "NEW FROM MUSE";
+            if (android.os.SystemClock.elapsedRealtime() - Reminders.announcedAt > 3 * 60_000L || Reminders.announcedAt == 0L) Reminders.alert(this) }
         renderConversation()
-        if (long) screen.triumph()
+        if (long) { screen.triumph(); if (!unprompted) Sounds.play(Sound.DONE) }
         if (unprompted && simpleMode && text.length > LONG_ANSWER) screen.post { screen.openAnswer() }
         if (unprompted && museVoice && !quietMode) { replySpeechStopped = false; museVoiceSpoken.add(id); speakInMuseVoice(id, text) }
     }
@@ -1323,6 +1344,21 @@ class MainActivity : MuseActivity() {
             else -> "**" + word("title") + "**" + (if (word("label").isBlank()) "" else " · " + word("label")) + "\n" + word("body")
         })
     }
+    private var reminderCard: View? = null
+    /** Reminders whose time has come, one card after another, each until it is tapped. Also those missed while this screen was closed. */
+    internal fun showReminders() {
+        if (!::screen.isInitialized || reminderCard?.isAttachedToWindow == true || Reminders.doNotDisturb(this)) return
+        val next = Reminders.waiting(this).firstOrNull() ?: return
+        wakeScreen(); stayAwake(); screen.setLocked(false); lockJob?.cancel()
+        val time = java.time.Instant.ofEpochMilli(next.due).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        val data = org.json.JSONObject().put("label", tr("Reminder").uppercase()).put("title", "%d:%02d".format(time.hour, time.minute)).put("body", next.title)
+        val picture = AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+        val card = AnswerCard(this, "card", data, AvatarSync.accentBright(this), picture, stays = true) {
+            LocalClock.change(this, next.id, "delete"); screen.hideOverlay(); reminderCard = null
+            screen.post { showReminders() }
+        }
+        reminderCard = card; screen.showOverlay(card)
+    }
     private fun museClock(link: MuseConnection, requestId: String, command: String, params: org.json.JSONObject) {
         if (command in dev.cameronpak.muser1.transport.CharmCommands.specs) { museCharm(link, requestId, command, params); return }
         if (command.startsWith("display.show_")) {
@@ -1357,6 +1393,16 @@ class MainActivity : MuseActivity() {
                     val entry = LocalClock.add(this, ClockCommand("alarm", hour = hour, minute = minute, title = label))
                     link.commandResult(requestId, true, org.json.JSONObject().put("rings_at_ms", entry.due))
                     screen.flashPill("Alarm: %d:%02d".format(hour, minute), 5000)
+                }
+                "clock.set_reminder" -> {
+                    val due = dev.cameronpak.muser1.transport.reminderDue(params, java.time.ZonedDateTime.now())
+                    val text = params.optString("text").trim().take(160)
+                    require(text.isNotEmpty()) { "text is empty" }
+                    // The same one again, e.g. set by Muse and then confirmed, shows once.
+                    val entry = LocalClock.entries(this).firstOrNull { it.state == "active" && it.due == due && it.title == text }
+                        ?: java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).let { LocalClock.add(this, ClockCommand("alarm", title = text, at = due, hour = it.hour, minute = it.minute)) }
+                    link.commandResult(requestId, true, org.json.JSONObject().put("shows_at_ms", entry.due))
+                    screen.flashPill(java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).let { tr("Reminder") + ": %d:%02d".format(it.hour, it.minute) }, 5000)
                 }
                 "clock.cancel_all" -> {
                     val all = LocalClock.entries(this); all.forEach { LocalClock.change(this, it.id, "delete") }
@@ -1532,14 +1578,15 @@ class MainActivity : MuseActivity() {
         val brightness = number("brightness_percent", { it == 0 || it in 10..100 }, "10 to 100, or 0")
         val size = number("text_size", { it in 1..5 }, "1 to 5")
         val timeout = number("screen_timeout_seconds", { it in listOf(0, 30, 60, 120, 300) }, "0, 30, 60, 120 or 300")
-        val spoken = switch("spoken_replies"); val turns = switch("turn_when_upside_down")
+        val effects = switch("sound_effects"); val disturb = switch("do_not_disturb"); val spoken = switch("spoken_replies"); val turns = switch("turn_when_upside_down")
         val colour = word("colour_correction", ColourFix.entries.map { it.key }); val press = word("double_press", listOf("call", "camera"))
         volume?.let { val audio = getSystemService(AudioManager::class.java)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * it / 100f), 0); adjustMediaVolume(0) }
         brightness?.let { AppBrightness.set(this, if (it == 0) ScreenBrightness.SYSTEM else it) }
         size?.let(::setTextStep)
-        ui.edit().apply { timeout?.let { putInt("screen_timeout", it) }; turns?.let { putBoolean("turn_over", it) }; press?.let { putString("double_press", it) } }.apply()
+        ui.edit().apply { timeout?.let { putInt("screen_timeout", it) }; turns?.let { putBoolean("turn_over", it) }; press?.let { putString("double_press", it) }; effects?.let { putBoolean("sound_effects", it) }; disturb?.let { putBoolean("do_not_disturb", it) } }.apply()
         colour?.let { setColourFix(ColourFix.of(it)) }
+        if (disturb == false) screen.post { showReminders() }
         if (spoken != null && spoken == quietMode) toggleReplyMute()
         if (brightness != null || timeout != null) stayAwake()
         screen.refreshSettings()
@@ -1547,7 +1594,7 @@ class MainActivity : MuseActivity() {
     private fun settingsNow(): org.json.JSONObject {
         val audio = getSystemService(AudioManager::class.java); val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
         return org.json.JSONObject().put("volume_percent", audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1))
-            .put("spoken_replies", !quietMode).put("brightness_percent", AppBrightness.level(this).let { if (it == ScreenBrightness.SYSTEM) 0 else it })
+            .put("spoken_replies", !quietMode).put("sound_effects", soundEffects).put("do_not_disturb", Reminders.doNotDisturb(this)).put("brightness_percent", AppBrightness.level(this).let { if (it == ScreenBrightness.SYSTEM) 0 else it })
             .put("text_size", textStep()).put("colour_correction", ColourFix.chosen(this).key).put("screen_timeout_seconds", ui.getInt("screen_timeout", 120))
             .put("turn_when_upside_down", turnsOver).put("double_press", ui.getString("double_press", "call"))
     }
@@ -1915,7 +1962,7 @@ class MainActivity : MuseActivity() {
         if (done) {
             val long = screen.workingFor > 30_000
             sending = false; turnTimeout?.cancel(); updateStatus("REPLY RECEIVED")
-            if (long) screen.triumph()
+            if (long) { screen.triumph(); Sounds.play(Sound.DONE) }
             if (simpleMode && fullReply.length > LONG_ANSWER) screen.post { screen.openAnswer() }
             if (current.replies.getValue(id).isBlank() && continuous) { stopContinuous(); return }
             if (quietMode || replySpeechStopped || !speech.hasPlayback) {
@@ -1980,6 +2027,7 @@ class MainActivity : MuseActivity() {
             screen.postDelayed({ screen.wake(away) }, 400)
         }
         if (simpleMode) showLostCard()
+        if (::screen.isInitialized) screen.postDelayed({ if (foreground === this) showReminders() }, 600)
         stayAwake()
         if (BuildConfig.DEMO) { networkStatus.showDemo(); showOfflineDemo(); return }
         networkStatus.start()
@@ -2592,6 +2640,8 @@ class MainActivity : MuseActivity() {
                 if (!localTranscript) receiveTranscript(text)
             } }, ::recordConnectionDiagnostic, refreshDeviceId=store.identity.nodeId,
             onOutside = { id, text, unprompted -> runOnUiThread { if (connection === current) receiveOutside(id, text, unprompted) } },
+            // The owner went on writing on another device: what Muse answers there is no follow-up to a question asked here.
+            onElsewhere = { runOnUiThread { if (connection === current && android.os.SystemClock.elapsedRealtime() - connectedAt > 4000) lastOwnTurnAt = 0L } },
             onActivity = { code -> runOnUiThread { if (connection === current) museActivity(code) } },
             onImages = { id, paths -> runOnUiThread { if (connection === current) receiveImages(id, paths) } },
             onShowImage = { requestId, path, durationMs -> runOnUiThread { if (connection === current) showMuseImage(current, requestId, path, durationMs) } },
@@ -2677,6 +2727,7 @@ class MainActivity : MuseActivity() {
         recorder = capture
         try {
             capture.start(); recording = true
+            if (!automatic) Sounds.play(Sound.LISTEN)
             transcriptFetch?.cancel()
             transcriptPending = false
             turn++
@@ -2701,7 +2752,7 @@ class MainActivity : MuseActivity() {
         if (gadgetReady && (!connected || tunnelled && (!museVoice || quietMode)) && !recording) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
             stopReplySpeech(); gadgetTalking = true; gadgetTurnAt = android.os.SystemClock.elapsedRealtime()
-            android.util.Log.i("Gadget", "talk down"); stayAwake(); phoneLink?.gadget?.talkDown(); updateStatus("LISTENING"); return true
+            android.util.Log.i("Gadget", "talk down"); stayAwake(); Sounds.play(Sound.LISTEN); phoneLink?.gadget?.talkDown(); updateStatus("LISTENING"); return true
         }
         if (deskClock?.isShowing == true) { closeDeskClock(); return false }
         if (clockDialog?.isShowing == true) return false
@@ -2719,7 +2770,7 @@ class MainActivity : MuseActivity() {
     }
 
     internal fun finishSideButtonRecording(send: Boolean) {
-        if (gadgetTalking) { gadgetTalking = false; android.util.Log.i("Gadget", "talk up"); phoneLink?.gadget?.talkUp(); updateStatus("SENDING VOICE NOTE"); return }
+        if (gadgetTalking) { gadgetTalking = false; android.util.Log.i("Gadget", "talk up"); phoneLink?.gadget?.talkUp(); Sounds.play(Sound.SENT); updateStatus("SENDING VOICE NOTE"); return }
         finishRecording(send)
     }
 
@@ -2762,6 +2813,7 @@ class MainActivity : MuseActivity() {
             return
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Sounds.play(Sound.SENT)
         screen.markVoiceUsed()
         startVoiceTurn()
         val current = connection

@@ -2,6 +2,18 @@ package dev.cameronpak.muser1.transport
 
 import org.json.JSONObject
 
+/** When a reminder set by Muse comes up, in milliseconds. Throws, with words for Muse, when the time is wrong or past. */
+internal fun reminderDue(params: JSONObject, now: java.time.ZonedDateTime): Long {
+    val hour = params.optInt("hour", -1); val minute = params.optInt("minute", -1)
+    require(hour in 0..23 && minute in 0..59) { "hour must be 0 to 23 and minute 0 to 59" }
+    val date = params.optString("date").takeIf { it.isNotBlank() && it != "null" }
+    val day = date?.let { requireNotNull(runCatching { java.time.LocalDate.parse(it) }.getOrNull()) { "date must be YYYY-MM-DD" } }
+    val at = (day ?: now.toLocalDate()).atTime(hour, minute).atZone(now.zone)
+    if (at.isAfter(now)) return at.toInstant().toEpochMilli()
+    require(day == null) { "that time is past: it is now " + now.toLocalDateTime().withNano(0) }
+    return at.plusDays(1).toInstant().toEpochMilli()
+}
+
 /** Local addition: the device commands that give Muse what a Muse Charm lets it do, beyond the cards and clocks. */
 internal object CharmCommands {
     private fun field(type: String, description: String) = JSONObject().put("type", type).put("description", description)
@@ -15,6 +27,8 @@ internal object CharmCommands {
             optional = fields(
                 "volume_percent" to field("integer", "Loudness of your voice, 0 to 100."),
                 "spoken_replies" to field("boolean", "False is silent mode: replies are shown but not spoken."),
+                "do_not_disturb" to field("boolean", "True keeps your messages and reminders silent and dark; they wait on the device for later. Alarms and timers still ring."),
+                "sound_effects" to field("boolean", "The small sounds of the interface, e.g. when the microphone opens. Silent mode turns them off too."),
                 "brightness_percent" to field("integer", "Screen brightness, 10 to 100; 0 hands it back to Android."),
                 "text_size" to field("integer", "Size of the text in the conversation, 1 (small) to 5 (largest)."),
                 "colour_correction" to field("string", "off, red, green, blue (the colour the owner's eyes are weak in) or grey."),

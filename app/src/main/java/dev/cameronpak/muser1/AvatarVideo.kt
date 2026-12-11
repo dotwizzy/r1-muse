@@ -67,9 +67,11 @@ internal class AvatarVideo(context: Context) : View(context) {
     private var leaving: Bitmap? = null
     private var showing: Bitmap? = null
 
-    fun play(next: File?) {
+    /** `meanwhile` plays while `next` is still being read. */
+    fun play(next: File?, meanwhile: File? = null) {
         val wanted = next?.let(::key)
         if (wanted == loop) return
+        if (meanwhile != null && clips[wanted] == null) { loop = key(meanwhile); update() }
         loop = wanted
         update()
     }
@@ -85,6 +87,8 @@ internal class AvatarVideo(context: Context) : View(context) {
         postDelayed({ if (once == wanted && shown != wanted) { finishOnce(); update() } }, within)
         update()
     }
+    /** Something else matters more now: a clip that is still being read is not played after all. */
+    fun dropWaiting() { if (once != null && shown != once) { finishOnce(); update() } }
     private fun finishOnce() {
         if (once == null) return
         once = null

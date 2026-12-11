@@ -19,15 +19,18 @@ Not affiliated with Meta or Rabbit.
 | History | The latest messages with Muse from all your devices. Swipe down from the top. |
 | Tasks | What Muse is working on, what waits for you and what is scheduled. Muse writes the list when asked, under **Settings > Agent > Tasks**. |
 | Settings by voice | Muse changes volume, brightness, text size, colour correction, screen timeout and the double press when asked. |
+| Reminders | A reminder asked of Muse, also on the phone, is set on the R1 too. At its time the screen lights up with the text, with one sound and a vibration. |
+| Notifications | As on the Charm: a message Muse sends by itself comes with a chime and a vibration. With sound off it only vibrates. **Do not disturb** keeps it for later. |
 | Find the R1 | Ask Muse from the phone: the R1 rings at full volume and shows a message. |
 | Location | Muse can read the R1's position. Off until you allow it. |
+| Sound effects | Small sounds when the microphone opens and closes, when Muse has news or finishes a long task, for lock, tray, pats and tumbles. Made for this app: Meta has not published the Charm's. Off under **Settings > Device > Sound effects**. |
 | New settings | Brightness, text size, colour correction, screen reader, mono audio, what a double press does (live call or camera), and whether the screen turns over when the R1 is upside down. |
 
 ### Improvements and Fixes
 
 | Area | Change |
 |---|---|
-| Avatar | Clips play from memory, evenly paced and faded, so the avatar no longer freezes between two clips. It keeps the same size from clip to clip. It plays by itself when left alone and uses more of its clips. |
+| Avatar | Clips play from memory, evenly paced and faded, so the avatar no longer freezes between two clips. It keeps the same size from clip to clip. It plays by itself when left alone and uses more of its clips. It shows the clip for the kind of work Muse reports, not only the laptop. |
 | Wheel | Scrolls the history, the settings and the dashboard too, not only the conversation. Does nothing while the screen is locked. |
 | Phone link: voice | With Muse's voice on, a side-button question goes to Muse as a recording, so that the reply can be spoken. The original sends it through the phone app, which is faster, but the reply has no Muse voice. |
 | Phone link: Bluetooth | Starts again by itself after Bluetooth is switched off and on, and keeps the phone's new connection. |
@@ -35,7 +38,7 @@ Not affiliated with Meta or Rabbit.
 | Live call | The avatar stands on black instead of in a white square. A call that loses its picture surface no longer closes the app. |
 | Update notice | Looks at this fork's releases. The original's lack these changes and cannot be installed over this app. |
 | Clock | The tray clock follows the device's 12-hour or 24-hour setting. |
-| Status bar | Android's bars go away at once after the swipe that opens the history. |
+| Status bar | Android's bars go away at once after the swipe that opens the history, and its panels cannot be pulled down while the app is in front. When the microphone opens, only a green dot shows, not the whole bar. They are under **Settings > Device > Android quick settings**. Needs the side-button service. |
 
 ### Tested
 

@@ -29,7 +29,7 @@ internal object LocalClock {
     }
     @Synchronized fun add(c:Context,command:ClockCommand):ClockEntry {
         check(exact(c));require(command.kind in setOf("timer","alarm"));if(command.kind=="timer")require(command.seconds in 1..86400);val all=entries(c);require(all.size<40)
-        val now=System.currentTimeMillis();val e=if(command.kind=="timer")ClockEntry(kind="timer",due=now+command.seconds*1000,elapsed=SystemClock.elapsedRealtime()+command.seconds*1000,boot=boot(c))else ClockEntry(kind="alarm",due=LocalClockCommand.due(command,ZonedDateTime.now()),weekdays=command.weekdays,hour=command.hour,minute=command.minute,title=command.title.take(160))
+        val now=System.currentTimeMillis();val e=if(command.kind=="timer")ClockEntry(kind="timer",due=now+command.seconds*1000,elapsed=SystemClock.elapsedRealtime()+command.seconds*1000,boot=boot(c))else ClockEntry(kind=if(command.at>0&&command.title.isNotBlank())"reminder" else "alarm",due=LocalClockCommand.due(command,ZonedDateTime.now()),weekdays=command.weekdays,hour=command.hour,minute=command.minute,title=command.title.take(160))
         save(c,all+e);try{schedule(c,e)}catch(t:Exception){save(c,all);throw t};return e
     }
     @Synchronized fun change(c:Context,id:String,action:String){
@@ -47,11 +47,13 @@ internal object LocalClock {
         save(c,list.filterNot{it.id==id}+listOfNotNull(next))
         if(entries(c).none{it.state=="ringing"})c.stopService(Intent(c,ClockRingService::class.java))
     }
+    /** True when an alarm or timer has to ring. A reminder does not ring: see Reminders. */
     @Synchronized fun fire(c:Context,id:String):Boolean {
         val all=entries(c);val e=all.find{it.id==id}?:return false
         if(e.state!="active"||remaining(c,e)>1500)return false
+        if(e.kind=="reminder"){save(c,all.map{if(it.id==id)it.copy(state=Reminders.SHOWN)else it});Reminders.announce(c);return false}
         save(c,all.map{if(it.id==id)it.copy(state="ringing")else it});return true
     }
-    @Synchronized fun restore(c:Context){if(!exact(c))return;val all=entries(c);val fixed=all.map{e->when{e.state=="ringing"->e.copy(state="off");e.state!="active"->e;e.kind=="timer"&&e.boot!=boot(c)->if(e.due<=System.currentTimeMillis())e.copy(state="off")else e.copy(boot=boot(c),elapsed=SystemClock.elapsedRealtime()+e.due-System.currentTimeMillis());e.kind=="alarm"&&e.due<System.currentTimeMillis()->if(e.weekdays)e.copy(due=LocalClockCommand.due(ClockCommand("alarm",hour=e.hour,minute=e.minute,weekdays=true),ZonedDateTime.now()))else e.copy(state="off");else->e}};save(c,fixed);fixed.filter{it.state=="active"}.forEach{runCatching{schedule(c,it)}}}
+    @Synchronized fun restore(c:Context){if(!exact(c))return;val all=entries(c);val fixed=all.map{e->when{e.state=="ringing"->e.copy(state="off");e.state!="active"->e;e.kind=="reminder"->if(e.due<=System.currentTimeMillis())e.copy(state=Reminders.SHOWN)else e;e.kind=="timer"&&e.boot!=boot(c)->if(e.due<=System.currentTimeMillis())e.copy(state="off")else e.copy(boot=boot(c),elapsed=SystemClock.elapsedRealtime()+e.due-System.currentTimeMillis());e.kind=="alarm"&&e.due<System.currentTimeMillis()->if(e.weekdays)e.copy(due=LocalClockCommand.due(ClockCommand("alarm",hour=e.hour,minute=e.minute,weekdays=true),ZonedDateTime.now()))else e.copy(state="off");else->e}};save(c,fixed);fixed.filter{it.state=="active"}.forEach{runCatching{schedule(c,it)}}}
 }
 class ClockReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){if(i.action=="fire"){if(LocalClock.fire(c,i.data?.lastPathSegment?:return))c.startForegroundService(Intent(c,ClockRingService::class.java))}else if(i.action in setOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED,AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED))LocalClock.restore(c)}}

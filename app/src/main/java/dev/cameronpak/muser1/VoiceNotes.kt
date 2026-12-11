@@ -66,7 +66,7 @@ internal class VoiceNotes(context: Context) : View(context) {
         if (!hasDraft) Chime.ring(context, 1)
         warned = files.seconds >= NoteFiles.WARN_SECONDS
         recorder = audio
-        try { audio.startRecording() } catch (_: Exception) { audio.release(); recorder = null; notice = "Microphone unavailable"; invalidate(); return }
+        try { TopShield.cover(); audio.startRecording() } catch (_: Exception) { audio.release(); recorder = null; notice = "Microphone unavailable"; invalidate(); return }
         active.set(true)
         thread = Thread({
             val buffer = ByteArray(size)

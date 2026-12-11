@@ -20,6 +20,8 @@ internal class ReplyTracker(
     private val imagesSeen = mutableSetOf<String>()
     /** Local addition: Muse's own activity ("working", "online"), so the gadget can show it at work. */
     var onActivity: (String) -> Unit = {}
+    /** Local addition: the owner sent Muse a message from another device. */
+    var onElsewhere: () -> Unit = {}
     /**
      * Local addition: Muse's tap-to-answer choices, as in the SDK's reply option selection
      * (esp32/docs/reply-option-selection.md): a `kind: "option"` widget on an assistant message.
@@ -159,7 +161,7 @@ internal class ReplyTracker(
         if (json.optString("event") == "agent.status") json.optJSONObject("payload")?.optString("activity_code")?.takeIf { it.isNotBlank() }?.let(onActivity)
         if (json.optString("event") == "agent.status") json.optJSONObject("payload")?.let { p ->
             val doing = clean(p.optString("activity_detail")).ifBlank { clean(p.optString("activity_text")) }
-            onExtra("status", JSONObject().put("text", if (p.optString("activity_code") == "working") doing else ""))
+            onExtra("status", JSONObject().put("text", if (isWork(p.optString("activity_code"))) doing else ""))
         }
         if (json.optString("event") == "message.assistant" || json.optString("event") == "delta.message_done") json.optJSONObject("payload")?.let { cards(it) }
         Unhandled.event(json.optString("event"))
@@ -187,6 +189,10 @@ internal class ReplyTracker(
                 .filter { it.isNotBlank() && it != "null" }.distinct()
             if (id.isNotBlank() && paths.isNotEmpty() && imagesSeen.add(id)) onImages(id, paths)
             return
+        }
+        if (json.optString("event") == "message.user" && (!active || acked)) {
+            val id = json.optJSONObject("payload")?.optString("message_id").orEmpty().ifBlank { json.optString("message_id") }
+            if (id.isNotBlank() && id !in userIds) onElsewhere()
         }
         if (!active) { outside(json); return }
         if (!acked) {
@@ -290,3 +296,7 @@ internal fun userTranscript(history: JSONObject, messageId: String): String? {
 private fun transcriptionText(payload: JSONObject): String? =
     (payload.opt("display_text") as? String)?.substringBefore("\n[file:")?.trim()
         ?.takeIf { it.isNotBlank() && it != "[Voice note]" }
+
+/** States in which Muse is not at work. Any other code, also one that is new to this app, means that it is, as in Meta's own gadgets. */
+private val RESTING = setOf("", "online", "offline", "idle", "responding", "needs_approval", "out_of_credits")
+internal fun isWork(code: String) = code !in RESTING

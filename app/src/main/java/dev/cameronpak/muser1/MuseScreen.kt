@@ -563,7 +563,7 @@ internal class MuseScreen(
                 val target = edge + rest(side * 90f, 1f, 1f, size) - centre
                 pose(turn, side * size * mid * u, sag + (target - sag) * u * u, 1f - .02f * (1 - u), 1f + .04f * (1 - u))
             } else if (t < hang + fall + land + lie) {
-                if (!tumbleHit) { tumbleHit = true; performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+                if (!tumbleHit) { tumbleHit = true; Sounds.play(Sound.LAND); performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
                 val v = (t - hang - fall) / land
                 val ring = Math.exp(-4.0 * v).toFloat() * Math.sin(v * 9.4).toFloat()
                 val breath = if (v > 1f) .012f * Math.sin((v - 1f) * 3.0).toFloat() else 0f
@@ -770,22 +770,25 @@ internal class MuseScreen(
     }
     /** Screen back on. After a while away it plays the Muse's own waking clip, once; after a glance it does not. */
     fun wake(away: Long = Long.MAX_VALUE) {
-        removeCallbacks(pastime); postDelayed(pastime, 18_000)
-        if (!simple || page != 0 || away < 10 * 60_000L) return
+        removeCallbacks(pastime); postDelayed(pastime, 15_000)
+        if (!simple || page != 0 || away < 2 * 60_000L) return
         AvatarSync.clip(context, "waking")?.let { avatarVideo.playOnce(it) }
     }
     /** The screen went off: nothing to act out. */
     fun rest() { removeCallbacks(pastime) }
     /** Left alone, the Muse now and then plays by itself. Not with `call_idle`: that one is upright and black, made to fill a call. */
     private val pastime: Runnable = object : Runnable { override fun run() {
-        postDelayed(this, 90_000L + (Math.random() * 90_000).toLong())
+        postDelayed(this, 40_000L + (Math.random() * 35_000).toLong())
         if (!simple || page != 0 || overlay != null || locked || working || hasOptions || tumbleStart != 0L || push > .01f || avatarPhase != Phase.QUIET || avatarVideo.isBusy || !isShown) return
-        AvatarSync.clip(context, "making_something")?.let { avatarVideo.playOnce(it, within = 8000) }
+        // In turn. The level-up clip is kept for a long task that is done. A clip takes 4 to 9 seconds to read; nothing here is in a hurry.
+        val has = listOf("making_something", "waking").mapNotNull { AvatarSync.clip(context, it) }
+        if (has.isNotEmpty()) avatarVideo.playOnce(has[pastimes++ % has.size], within = 20_000)
     } }
+    private var pastimes = 0
     /** A task that took a while is done: the star and the cape, if this Muse has them. */
     fun triumph() {
         if (!simple || page >= 1 || overlay != null || locked) return
-        AvatarSync.clip(context, "milestone_level_up")?.let { avatarVideo.playOnce(it, within = 6000) }
+        AvatarSync.clip(context, "milestone_level_up")?.let { avatarVideo.playOnce(it, within = 12_000) }
     }
     /** depth: 0.6 (far, small, slow) to 1.4 (near, large, fast); spin: phase of its turn about the vertical axis. */
     /**
@@ -809,6 +812,7 @@ internal class MuseScreen(
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastPet < 420) return
         lastPet = now
+        Sounds.play(Sound.PET)
         performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         for (view in listOf<View>(avatarVideo, avatar)) {
             if (tumbleStart != 0L) continue // mid tumble
@@ -955,6 +959,7 @@ internal class MuseScreen(
         if (tray.parent == null) { addView(tray, indexOfChild(volume)); requestLayout() }
         tray.visibility = View.VISIBLE
         animateTray(1f)
+        Sounds.play(Sound.TRAY)
         performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         removeCallbacks(trayTimeout); postDelayed(trayTimeout, 8000)
     }
@@ -1642,6 +1647,9 @@ internal class MuseScreen(
         canvas.drawCircle(x - r, y - r, r * .36f, markPaint); canvas.drawCircle(x + r, y - r, r * .36f, markPaint)
         markPaint.style = Paint.Style.STROKE
     }
+    /** The clip for the work Muse reports, or null for the plain one. */
+    var activityClip: String? = null
+        set(value) { if (field != value) { field = value; refreshAvatar() } }
     /** Muse is busy with a turn: show its own working clip until the reply is in. */
     fun setWorking(on: Boolean) { if (working != on) { working = on; if (on) { workingSince = android.os.SystemClock.uptimeMillis(); holdChat(6000) }; refreshAvatar(); requestLayout(); invalidate() } }
     /** How long the Muse has been at the task it is on, in milliseconds; 0 when it is not. */
@@ -1654,9 +1662,13 @@ internal class MuseScreen(
         avatar.setStill(AvatarSync.still(context))
         val idle = AvatarSync.clip(context, "idle")
         val busy = avatarPhase == Phase.THINKING || (working && avatarPhase != Phase.LISTENING && avatarPhase != Phase.SPEAKING)
-        val clip = if (busy) AvatarSync.clip(context, "working") ?: idle else idle
+        val atWork = AvatarSync.clip(context, "working")
+        // Muse says what kind of work it is. For many avatars some of these clips are the very same file as the plain one.
+        val special = if (busy && working) activityClip?.let { AvatarSync.clip(context, it) }?.takeIf { it.length() != atWork?.length() } else null
+        val clip = if (busy) special ?: atWork ?: idle else idle
         avatarVideo.visibility = if (clip == null || page >= 1) View.GONE else View.VISIBLE
-        avatarVideo.play(clip)
+        if (busy || avatarPhase != Phase.QUIET) avatarVideo.dropWaiting()
+        avatarVideo.play(clip, if (special != null) atWork else null)
         if (simple) avatarVideo.prepare(listOfNotNull(idle, AvatarSync.clip(context, "working"), AvatarSync.clip(context, "waking")))
     }
 

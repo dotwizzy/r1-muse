@@ -35,7 +35,7 @@ internal class GadgetAudio(private val session: GadgetSession, private val onSpe
                 AudioFormat.ENCODING_PCM_16BIT, size) } catch (e: Exception) { android.util.Log.i("Gadget", "microphone failed to open: " + e.javaClass.simpleName); capturing = false; return@thread }
             android.util.Log.i("Gadget", "microphone state " + record.state)
             try {
-                record.startRecording()
+                dev.cameronpak.muser1.TopShield.cover(); record.startRecording()
                 val encoder = Lc3Encoder()
                 val pcm = ShortArray(160)
                 val packet = ByteArray(80); var filled = 0

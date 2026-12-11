@@ -35,7 +35,7 @@ internal class VoiceRecorder(private val onLimit: () -> Unit, private val onErro
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
         if (audio.state != AudioRecord.STATE_INITIALIZED) { audio.release(); error("Microphone unavailable") }
         pcm.reset(); recorder = audio
-        try { audio.startRecording() }
+        try { TopShield.cover(); audio.startRecording() }
         catch (error: Exception) { audio.release(); recorder = null; throw error }
         active.set(true)
         thread = Thread({

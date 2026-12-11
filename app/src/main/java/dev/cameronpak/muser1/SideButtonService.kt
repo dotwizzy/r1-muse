@@ -47,6 +47,7 @@ class SideButtonService : AccessibilityService() {
     override fun onServiceConnected() {
         acceptAfter = SystemClock.uptimeMillis()
         instance = this
+        TopShield.raise()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -163,6 +164,9 @@ class SideButtonService : AccessibilityService() {
     internal fun screenOff(): Boolean = performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
     internal fun openPowerMenu(): Boolean = performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
 
+    /** Android's own panel, from Settings. The strip that keeps it away steps aside until the app has the focus again. */
+    internal fun openQuickSettings() { TopShield.lower(); if (!performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) TopShield.raise() }
+
     private fun cancelGesture() {
         handler.removeCallbacks(hold)
         handle(gesture.cancel())
@@ -173,11 +177,13 @@ class SideButtonService : AccessibilityService() {
     override fun onInterrupt() { cancelGesture() }
     override fun onUnbind(intent: Intent?): Boolean {
         cancelGesture()
+        TopShield.lower()
         if (instance === this) instance = null
         return super.onUnbind(intent)
     }
     override fun onDestroy() {
         cancelGesture()
+        TopShield.lower()
         if (instance === this) instance = null
         unregisterReceiver(screenChanges)
         super.onDestroy()
