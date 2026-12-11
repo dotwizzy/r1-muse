@@ -9,13 +9,29 @@ import java.io.File
  * When each distinct picture of a clip is due. Muse's clips are drawn at 16 pictures a second and stored at 24,
  * so every third frame repeats the one before and the rest are spaced 1, 2, 1, 2: played as stored, they judder.
  */
-internal class ClipTiming(kept: List<Int>, frames: Int, private val frameMs: Float) {
-    val durationMs = frames * frameMs
-    private val at = FloatArray(kept.size) { i ->
+internal class ClipTiming private constructor(private val at: FloatArray, val durationMs: Float, private val frameMs: Float) {
+    constructor(kept: List<Int>, frames: Int, frameMs: Float) : this(FloatArray(kept.size) { i ->
         val here = kept[i]; val before = kept.getOrNull(i - 1); val after = kept.getOrNull(i + 1)
         // Averaging with both neighbours evens out a 1, 2, 1, 2 run. A longer hold is meant, and stays.
         if (before != null && after != null && here - before <= 2 && after - here <= 2) (before + 2 * here + after) / 4f * frameMs
         else here * frameMs
+    }, frames * frameMs, frameMs)
+    companion object {
+        /** The order of `count` pictures played forwards and then backwards, without showing either end twice. */
+        fun thereAndBack(count: Int) = (0 until count) + (count - 2 downTo 1)
+        /** For that order: slower towards both ends, so that the movement turns round gently. */
+        fun turning(count: Int, frameMs: Float): ClipTiming {
+            fun gap(i: Int) = frameMs * (1 + 2.5f * kotlin.math.exp(-minOf(i, count - 2 - i) / 4f))
+            val gaps = List(count - 1) { gap(it) } + List(count - 1) { gap(count - 2 - it) }
+            val at = FloatArray(gaps.size); for (i in 1 until gaps.size) at[i] = at[i - 1] + gaps[i - 1]
+            return ClipTiming(at, gaps.sum(), frameMs)
+        }
+        /** The longest run of true, or null when it is shorter than `least`. */
+        fun longestRun(clear: List<Boolean>, least: Int): IntRange? {
+            var best = IntRange.EMPTY; var from = 0
+            for (i in 0..clear.size) if (i == clear.size || !clear[i]) { if (i - from > best.count()) best = from until i; from = i + 1 }
+            return best.takeIf { it.count() >= least }
+        }
     }
     /** What to show at a moment: one picture, the one fading in over it, and how far in it is, 0 to 1. */
     class Shot(val picture: Int, val next: Int, val mix: Float, /** Until the fade starts, or 0 during one. */ val stillMs: Float)
@@ -76,8 +92,8 @@ internal object FaceMatch {
 }
 
 /** One of Muse's clips, read once into memory: the pictures that differ, and when each is due. */
-internal class AvatarClip private constructor(val pictures: List<Bitmap>, val timing: ClipTiming) {
-    val bytes = pictures.sumOf { it.allocationByteCount.toLong() }
+internal class AvatarClip private constructor(val pictures: List<Bitmap>, val timing: ClipTiming, /** The arms leave the picture at its sides. */ val cutAtSides: Boolean = false) {
+    val bytes = pictures.distinct().sumOf { it.allocationByteCount.toLong() }
     /** A clip made for a light screen fills its square with a pale colour; one made for a dark screen is black there. */
     val pale: Boolean = pictures.first().let { picture ->
         val w = picture.width; val h = picture.height
@@ -139,8 +155,26 @@ internal class AvatarClip private constructor(val pictures: List<Bitmap>, val ti
                     val look = sample(frame)
                     if (last?.let { differs(it, look) } != false) { kept += start + i; pictures += if (part != null) cut(frame, part) else fit(frame); last = look } else frame.recycle()
                 }
-                return AvatarClip(pictures, ClipTiming(kept, frames, duration.toFloat() / frames))
+                val frameMs = duration.toFloat() / frames
+                if (!asMade || pictures[0].width >= pictures[0].height) return AvatarClip(pictures, ClipTiming(kept, frames, frameMs))
+                // The upright clip is made for a screen as narrow as itself: at times the arms swing out of it, and on this
+                // wider screen they would look cut off. The longest stretch without that is played there and back instead.
+                val clear = pictures.map(::clearSides)
+                if (clear.all { it }) return AvatarClip(pictures, ClipTiming(kept, frames, frameMs))
+                val run = ClipTiming.longestRun(clear, 40) ?: return AvatarClip(pictures, ClipTiming(kept, frames, frameMs), cutAtSides = true)
+                android.util.Log.i("MuseR1", "avatar: ${file.name} shown from picture ${run.first} to ${run.last} of ${pictures.size}")
+                val whole = pictures.slice(run)
+                pictures.forEachIndexed { i, picture -> if (i !in run) picture.recycle() }
+                return AvatarClip(ClipTiming.thereAndBack(whole.size).map(whole::get), ClipTiming.turning(whole.size, frameMs))
             } finally { source.release() }
+        }
+        /** Nothing but backdrop in the outermost columns, on either side. */
+        private fun clearSides(picture: Bitmap): Boolean {
+            val strip = IntArray(2 * picture.height)
+            return listOf(0, picture.width - 2).all { x ->
+                picture.getPixels(strip, 0, 2, x, 0, 2, picture.height)
+                strip.count { Color.red(it) + Color.green(it) + Color.blue(it) > 30 } <= 4
+            }
         }
         private fun sample(frame: Bitmap): IntArray {
             val rows = frame.height / 6; val line = IntArray(frame.width); val out = IntArray(rows * (frame.width / 3))

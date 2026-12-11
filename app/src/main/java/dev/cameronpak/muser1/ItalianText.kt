@@ -168,8 +168,8 @@ internal object ItalianText {
         "Not used on black" to "Non serve sul nero", "Do not disturb" to "Non disturbare", "Sound effects" to "Effetti sonori", "Android quick settings" to "Impostazioni rapide Android",
         "Sound" to "Suono", "Wi-Fi and system" to "Wi-Fi e sistema", "Theme" to "Tema", "Muse's colour" to "Colore di Muse",
         "Turn when upside down" to "Ruota se capovolto", "Avatar shape" to "Forma avatar", "Avatar size" to "Dimensione avatar", "Circle" to "Cerchio", "Squircle" to "Cerchio squadrato",
-        "Rounded" to "Arrotondato", "Square" to "Quadrato", "Full height" to "Tutta altezza", "Large" to "Grande", "Medium" to "Media",
-        "Whole avatar" to "Avatar intero", "Screen timeout" to "Spegnimento schermo",
+        "Rounded" to "Arrotondato", "Square" to "Quadrato", "Large" to "Grande", "Medium" to "Media", "Small" to "Piccola", "Close-up" to "Primo piano",
+        "AVATAR SIZE" to "DIMENSIONE AVATAR", "All of the avatar shows" to "L'avatar si vede tutto", "The sides and legs are left out" to "Lati e gambe restano fuori", "Screen timeout" to "Spegnimento schermo",
         "Music controls" to "Controlli musica", "Side button" to "Tasto laterale", "Muse's own voice" to "Voce di Muse",
         "Ignored from Muse" to "Ignorati da Muse",
         "Nothing so far. Commands and events Muse sends that this app does not handle are counted here." to

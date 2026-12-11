@@ -52,8 +52,12 @@ internal class AvatarVideo(context: Context) : View(context) {
     private fun key(file: File) = Key(file.path, file.lastModified(), asMade)
     /** Show each clip as Muse made it, the whole avatar in it, instead of as close as in the idle clip. Set it before [play]. */
     var asMade = false
-    /** An upright clip is shown whole, in the middle of this square view. */
+    /** An upright clip is shown whole, in the middle of this square view. Beside it a square one is drawn to the same scale. */
     private fun place(picture: Bitmap, w: Int, h: Int, into: Rect) {
+        if (asMade && picture.width >= picture.height) {
+            val side = (w * AvatarSize.SQUARE_SHARE).toInt(); val left = (w - side) / 2; val top = (h - side) / 2 + (h * AvatarSize.SQUARE_DROP).toInt()
+            into.set(left, top, left + side, top + side); return
+        }
         val wide = minOf(w, h * picture.width / picture.height); val high = minOf(h, w * picture.height / picture.width)
         into.set((w - wide) / 2, (h - high) / 2, (w + wide) / 2, (h + high) / 2)
     }
@@ -125,7 +129,8 @@ internal class AvatarVideo(context: Context) : View(context) {
         for (key in listOfNotNull(loop, wanted)) if (clips[key] == null) read(key)
         if (shown == wanted) return
         // Until the new one is ready the old one runs on, unless its file is gone: that is another avatar's clip.
-        val next = clips[wanted] ?: run { if (shown?.let { !File(it.path).exists() } == true) stop(); return }
+        // After a change between the close-up and the whole avatar the old one would have the wrong size: the still shows.
+        val next = clips[wanted] ?: run { if (shown?.let { !File(it.path).exists() || it.asMade != wanted.asMade } == true) stop(); return }
         leaving = showing; shown = wanted; clip = next; startedAt = SystemClock.uptimeMillis()
         trim() // a clip played once is not worth its memory afterwards
         onPlaying(true); onBackdrop(next.pale)
@@ -181,7 +186,7 @@ internal class AvatarVideo(context: Context) : View(context) {
         showing = if (shot.mix > .5f) clip.pictures[shot.next] else picture
         val change = (now - startedAt) / CHANGE_MS
         leaving?.let { if (change >= 1f) leaving = null else { over.alpha = ((1f - change) * 255).toInt(); place(it, width, height, box); canvas.drawBitmap(it, null, box, over) } }
-        if (picture.width < picture.height) { place(picture, width, height, box); softenSides(canvas) }
+        if (clip.cutAtSides) { place(picture, width, height, box); softenSides(canvas) }
         // Between movements nothing changes on screen, so nothing is drawn.
         when {
             leaving != null -> postInvalidateOnAnimation()

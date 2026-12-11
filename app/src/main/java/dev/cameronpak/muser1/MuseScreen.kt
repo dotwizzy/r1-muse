@@ -481,6 +481,11 @@ internal class MuseScreen(
     val upsideDown get() = inverted
     /** Called with the way the device is held; a change makes the Muse tumble over to match. */
     fun orient(upsideDown: Boolean) {
+        if (android.os.SystemClock.uptimeMillis() < testUntil) return
+        turnTo(upsideDown)
+    }
+    private var testUntil = 0L
+    private fun turnTo(upsideDown: Boolean) {
         wantInverted = upsideDown
         if (tumbleStart != 0L || upsideDown == inverted || locked) return
         if (!simple) { if (inverted) turnOver(false); return }
@@ -493,7 +498,7 @@ internal class MuseScreen(
         postOnAnimation(tumbleFrame)
     }
     /** For the test hook: as if the device had been turned over. */
-    fun tumble() = orient(!inverted)
+    fun tumble() { testUntil = android.os.SystemClock.uptimeMillis() + 8000; turnTo(!inverted) }
     private fun turnOver(value: Boolean) {
         inverted = value
         rotation = if (value) 180f else 0f
@@ -541,7 +546,8 @@ internal class MuseScreen(
             val size = avatarVideo.width.toFloat()
             val centre = avatarVideo.top + size / 2f
             val edge = dp(10).toFloat()                      // the new bottom of the screen
-            val feet = centre - body[3] * size               // where its feet stand once it is up again
+            // Where its feet stand once it is up again: as far from the new bottom edge as from the old one before.
+            val feet = height - (centre + body[3] * size)
             val side = tumbleSide
             fun smooth(v: Float) = v * v * (3 - 2 * v)
             val sag = -size * .03f
@@ -1758,9 +1764,9 @@ internal class MuseScreen(
         return super.dispatchTouchEvent(event)
     }
 
-    private val zoom get() = context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_zoom", 100).coerceIn(0, 100) / 100f
-    /** Avatar size, Whole avatar: head to feet, if this Muse has a clip that shows it so. */
-    private val wholeBody get() = simple && !paleBackdrop && zoom == 0f && AvatarSync.clip(context, "call_idle") != null
+    private val sizeChoice get() = AvatarSize.get(context)
+    /** The avatar is shown head to feet, if this Muse has a clip that shows it so. */
+    private val wholeBody get() = simple && !paleBackdrop && sizeChoice != AvatarSize.CLOSE_UP && AvatarSync.clip(context, "call_idle") != null
     /** Size and top of the avatar's square box for the current page, text and conversation state. */
     private fun avatarBox(w: Float, h: Float): IntArray {
         val small = min(w * .32f, h * .25f)
@@ -1770,25 +1776,22 @@ internal class MuseScreen(
             val idleTop = (h - large) / 2 - h * .025f
             return intArrayOf((large + (small - large) * compact).toInt(), (idleTop + (activeTop - idleTop) * compact).toInt())
         }
-        // Standby: the square clip fills the screen's height, top to bottom; its empty sides run off the edges.
-        // The working clip is a wide scene (Muse at a laptop), so it is shown whole instead of cropped at the sides.
-        // Settings, Avatar size: 100 fills the height (the sides run off), 0 fits the width (the whole clip shows).
-        val full = if (working) min(w, h) else if (wholeBody) maxOf(w, h) * .84f else min(w, h) + (maxOf(w, h) - min(w, h)) * zoom
-        // A clip that is smaller than the screen stands on its bottom edge: the idle clip ends there, at the waist or the feet.
-        val fullTop = if (working || wholeBody || paleBackdrop) (h - full) / 2 else h - full
+        // Standby: as large as chosen in Settings, Avatar size.
+        val (full, fullTop) = AvatarSize.box(w, h, sizeChoice, wholeBody, working, paleBackdrop)
         val down = min(w, h) * .80f                // moved down under the text
-        val downTop = h - down - dp(2)
+        val soles = if (wholeBody) AvatarSize.SOLES else 1f
+        val downTop = h - down * soles - dp(2)
         val base = full + (down - full) * push
         val baseTop = fullTop + (downTop - fullTop) * push
         // The conversation, as on the Charm: bubbles above, the Muse small at the bottom centre.
-        val chatTop = h - small - dp(6)
+        val chatTop = h - small * soles - dp(6)
         return intArrayOf((base + (small - base) * compact).toInt(), (baseTop + (chatTop - baseTop) * compact).toInt())
     }
     /** Side of the clip's square. A cutout has to fit the screen's width to read as a shape, so it is held inside it. */
     private fun videoSide(size: Int, screenWidth: Int): Int = when {
         !simple -> (size * AVATAR_VIDEO_FILL).toInt()
         // The circle keeps its size on screen; a tighter cut makes the clip behind it larger.
-        paleBackdrop -> (min(size * AVATAR_VIDEO_FILL, screenWidth * .94f * (.64f + .36f * zoom)) / (1f - cut)).toInt()
+        paleBackdrop -> (min(size * AVATAR_VIDEO_FILL, screenWidth * .94f * AvatarSize.share(sizeChoice)) / (1f - cut)).toInt()
         else -> size
     }
 
@@ -1798,7 +1801,8 @@ internal class MuseScreen(
         setMeasuredDimension(w, h)
         val size = avatarBox(w.toFloat(), h.toFloat())[0]
         fun exact(value: Int) = MeasureSpec.makeMeasureSpec(value, MeasureSpec.EXACTLY)
-        avatar.measure(exact(size), exact(size))
+        val still = if (wholeBody) (size * AvatarSize.SQUARE_SHARE).toInt() else size
+        avatar.measure(exact(still), exact(still))
         avatarVideo.measure(exact(videoSide(size, w)), exact(videoSide(size, w)))
         val contentTop = conversationTop(w.toFloat(), h.toFloat())
         scroll.measure(exact(w), exact(h - contentTop - dp(8)))
@@ -1824,8 +1828,11 @@ internal class MuseScreen(
         val box = avatarBox(w, h)
         val size = box[0]
         val avatarTop = box[1]
-        avatar.compact = compact
-        avatar.layout((width - size) / 2, avatarTop, (width + size) / 2, avatarTop + size)
+        avatar.compact = compact; avatar.boltAt = if (wholeBody) .84f else .79f; avatar.asClip = wholeBody
+        // The still shows the avatar as the square clips do, so it stands in for the upright one at their scale.
+        val still = if (wholeBody) (size * AvatarSize.SQUARE_SHARE).toInt() else size
+        val stillTop = avatarTop + (size - still) / 2 + if (wholeBody) (size * AvatarSize.STILL_DROP).toInt() else 0
+        avatar.layout((width - still) / 2, stillTop, (width + still) / 2, stillTop + still)
         val video = videoSide(size, width)
         val videoTop = avatarTop + (size - video) / 2
         avatarVideo.layout((width - video) / 2, videoTop, (width + video) / 2, videoTop + video)
@@ -2109,6 +2116,10 @@ internal class MuseScreen(
 
     private inner class Character(context: Context) : View(context) {
         var charging = false
+        /** Draw the still as large as the upright clip it stands in for, so nothing jumps when the clip starts. */
+        var asClip = false
+        /** Where the charging bolt starts, as a share of the width. Beside the upright clip it has to clear that clip's side. */
+        var boltAt = .79f
         var compact = 0f
         var phase = Phase.QUIET
             set(value) { field = value; invalidate() }
@@ -2189,10 +2200,10 @@ internal class MuseScreen(
             if(animate) {
                 val tilt=when(phase){Phase.LISTENING->(sin(clock*2)*5).toFloat();Phase.THINKING->(sin(clock*1.6)*3).toFloat();else->0f}
                 canvas.rotate(tilt,width/2f,height/2f)
-                val bob=when(phase){Phase.SPEAKING->(sin(clock*8)*height*.018).toFloat();Phase.QUIET->(sin(clock*1.5)*height*.012).toFloat();else->0f}
+                val bob=when(phase){Phase.SPEAKING->(sin(clock*8)*height*.018).toFloat();Phase.QUIET->if(asClip)0f else (sin(clock*1.5)*height*.012).toFloat();else->0f}
                 canvas.translate(0f,bob)
             }
-            val avatarScale = (.85f + .07f * compact) * (if(animate && phase==Phase.LISTENING)1.025f else 1f)
+            val avatarScale = (if (asClip) 1.04f else .85f + .07f * compact) * (if(animate && phase==Phase.LISTENING)1.025f else 1f)
             canvas.scale(avatarScale, avatarScale, width / 2f, height / 2f)
             if (!videoPlaying) {
                 if (bitmap !== builtIn) {
@@ -2222,7 +2233,7 @@ internal class MuseScreen(
                 paint.color=orange;paint.alpha=(180+pulse*75).toInt()
                 val boltHeight = min(dp(26).toFloat(), height * .30f)
                 val boltWidth = boltHeight * .62f
-                val left = min(width * .79f, width - boltWidth - dp(3))
+                val left = min(width * boltAt, width - boltWidth - dp(3))
                 val top = height * .20f
                 lightning.rewind()
                 lightning.moveTo(left + boltWidth * .60f, top)

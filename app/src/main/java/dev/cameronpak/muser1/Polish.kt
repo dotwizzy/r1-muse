@@ -106,6 +106,60 @@ internal class ThemePicker(context: Context, private val own: Int, private var c
     }
 }
 
+/** Settings, Avatar size: the choices, with a small copy of the home screen that shows each as it will be. */
+@SuppressLint("ViewConstructor")
+internal class SizePicker(context: Context, private var choice: Int, private val accent: Int, private val upright: android.graphics.Bitmap?, private val plain: android.graphics.Bitmap?,
+                          private val pale: Boolean, private val onChange: (Int) -> Unit, private val onDone: () -> Unit) : View(context) {
+    /** A pale clip is shown in a cutout as wide as the screen at most, so there is no close-up of it. */
+    private val choices = AvatarSize.names.indices.filter { !pale || it != AvatarSize.CLOSE_UP }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+    private val rowY get() = height - dp(78f)
+    private val step get() = (width - dp(24f)) / choices.size
+    private fun chipX(i: Int) = dp(12f) + step * (i + .5f)
+    init { defaultFocusHighlightEnabled = false; contentDescription = "Avatar size" }
+    override fun onDraw(c: Canvas) {
+        c.drawColor(Color.BLACK)
+        text.typeface = Typeface.MONOSPACE; text.letterSpacing = .2f; text.textSize = dp(15f); text.color = Color.WHITE; text.isFakeBoldText = true
+        c.drawText(UiText.translate(context, "AVATAR SIZE"), width / 2f, dp(46f), text); text.letterSpacing = 0f; text.isFakeBoldText = false
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(3f); p.strokeCap = Paint.Cap.ROUND; p.color = Color.WHITE
+        c.drawLine(dp(38f), dp(30f), dp(28f), dp(40f), p); c.drawLine(dp(28f), dp(40f), dp(38f), dp(50f), p)
+        // The home screen, smaller.
+        val top = dp(68f); val high = rowY - dp(34f) - top; val scale = high / height; val wide = width * scale; val left = (width - wide) / 2
+        val whole = !pale && upright != null && choice != AvatarSize.CLOSE_UP
+        (if (whole) upright else plain)?.let { picture ->
+            c.save(); c.clipRect(left, top, left + wide, top + high)
+            val (box, boxTop) = AvatarSize.box(width.toFloat(), height.toFloat(), choice, whole, false, pale)
+            val side = if (pale) width * .94f * AvatarSize.share(choice) else box
+            val y = top + (boxTop + box / 2) * scale; val halfHigh = side * scale / 2; val halfWide = halfHigh * picture.width / picture.height
+            c.drawBitmap(picture, null, RectF(width / 2f - halfWide, y - halfHigh, width / 2f + halfWide, y + halfHigh), p)
+            c.restore()
+        }
+        p.color = Color.rgb(70, 72, 84); p.strokeWidth = dp(2f)
+        c.drawRoundRect(left, top, left + wide, top + high, dp(10f), dp(10f), p); p.style = Paint.Style.FILL
+        text.typeface = Typeface.DEFAULT; text.textSize = dp(14f)
+        choices.forEachIndexed { i, one ->
+            val picked = one == choice; val x = chipX(i); val half = step / 2 - dp(4f)
+            p.color = if (picked) accent else Color.rgb(34, 35, 42)
+            c.drawRoundRect(x - half, rowY - dp(20f), x + half, rowY + dp(20f), dp(20f), dp(20f), p)
+            text.color = if (picked) Color.BLACK else Color.WHITE
+            c.drawText(UiText.translate(context, AvatarSize.names[one]), x, rowY + dp(5f), text)
+        }
+        text.textSize = dp(12f); text.color = Color.rgb(150, 152, 164)
+        c.drawText(UiText.translate(context, if (choice == AvatarSize.CLOSE_UP) "The sides and legs are left out" else "All of the avatar shows"), width / 2f, height - dp(26f), text)
+    }
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_UP) return true
+        if (e.x < dp(80f) && e.y < dp(80f)) { onDone(); return true }
+        if (abs(e.y - rowY) < dp(32f)) choices.getOrNull(((e.x - dp(12f)) / step).toInt())?.let { if (it != choice) {
+            choice = it; performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onChange(it); invalidate()
+        } }
+        return true
+    }
+}
+
 /**
  * Local addition: how tight the circle around a pale avatar clip is. Shows a frame of the owner's own clip
  * inside the circle, as the main screen will, and a slider for how much of the clip the circle leaves out.
