@@ -4,19 +4,64 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
-## New in 1.5
+**This is a fork** of [datasurfer82/r1-muse](https://github.com/datasurfer82/r1-muse). It contains everything in the original's 1.5, plus the changes below.
+
+## What This Fork Changes
+
+### New Features
+
+| Change | Description |
+|---|---|
+| haretic support | Runs on [haretic](https://github.com/haretic) (LineageOS 24, Android 17), next to the LineageOS image the original uses. A script sets up the side button and the wheel. See [haretic](docs/haretic.md). |
+| Italian | A fourth display and spoken language, next to Korean, Japanese and English. It covers the screens and the spoken phrases for alarms, timers and reminders. Used by itself when the R1 is set to Italian. |
+| Long voice notes | A note lasts up to three hours, can be paused, and survives the app closing. Without a connection it waits and goes out later. A chime sounds before recording. |
+| Dashboard | Cards Muse writes and keeps up to date. Swipe left on the avatar. |
+| History | The latest messages with Muse from all your devices. Swipe down from the top. |
+| Settings by voice | Muse changes volume, brightness, text size, colour correction, screen timeout and the double press when asked. |
+| Find the R1 | Ask Muse from the phone: the R1 rings at full volume and shows a message. |
+| Location | Muse can read the R1's position. Off until you allow it. |
+| New settings | Brightness, text size, colour correction, screen reader, what a double press does (live call or camera), and whether the screen turns over when the R1 is upside down. |
+
+### Improvements and Fixes
+
+| Area | Change |
+|---|---|
+| Avatar | Clips play from memory, evenly paced and faded, so the avatar no longer freezes between two clips. It keeps the same size from clip to clip. It plays by itself when left alone and uses more of its clips. |
+| Wheel | Scrolls the history, the settings and the dashboard too, not only the conversation. |
+| Phone link: voice | With Muse's voice on, a side-button question goes to Muse as a recording, so that the reply can be spoken. The original sends it through the phone app, which is faster, but the reply has no Muse voice. |
+| Phone link: Bluetooth | Starts again by itself after Bluetooth is switched off and on, and keeps the phone's new connection. |
+| Phone link: Wi-Fi without internet | The R1 uses the phone, for example before a hotel's sign-in page. |
+| Live call | A call that loses its picture surface no longer closes the app. |
+| Clock | The tray clock follows the device's 12-hour or 24-hour setting. |
+| Status bar | Android's bars go away at once after the swipe that opens the history. |
+
+### Tested
+
+| What | Status |
+|---|---|
+| haretic | One R1: voice, side button, wheel, volume, both cameras, and the phone link with a Galaxy Z Fold 8, also after a restart. |
+| Live call on haretic | Not tested. |
+| Battery life and long-term stability on haretic | Not measured. |
+| Phone link with an iPhone | Not tested with this fork's changes. |
+| Pausing a note by laying the R1 face down, reading the position | Not tested on a device. |
+
+**This fork has no ready-made app to download.** The original's releases do not contain these changes. Build the app yourself: see [Installation](#installation).
+
+## From the Original
+
+### New in 1.5
 
 | Feature | Description |
 |---|---|
 | Spaces | The small apps Muse builds on request (games, toys, quizzes) run on the R1. A finished Space shows as a card in the conversation with an **Open** link. A new **Spaces** button in the tray lists them. |
 
-## New in 1.3.5
+### New in 1.3.5
 
 | Feature | Description |
 |---|---|
 | Phone link on iPhone | Experimental. Contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). The R1 needs a fixed Bluetooth address: see [Persistent Public BLE Address](docs/ble-public-address.md). |
 
-## New in 1.3
+### New in 1.3
 
 | Feature | Description |
 |---|---|
@@ -57,6 +102,7 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 
 - Rabbit R1.
 - Mac or Linux computer with a USB data cable.
+- Java 17 and Android SDK platform 36, to build the app.
 - `adb` and `fastboot` from [Android platform-tools](https://developer.android.com/tools/releases/platform-tools).
 - Muse account with access to SDK tokens at `gadgets.muse.ai`.
 - Muse phone app, for pairing.
@@ -65,12 +111,21 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 
 ## Installation
 
+`scripts/install.sh` without a path installs the **original** app, not this fork. Always pass it the app you built:
+
+```
+./gradlew :app:assembleDebug
+scripts/install.sh app/build/outputs/apk/debug/app-debug.apk
+```
+
+Android does not replace an app signed with another key. To move from the original's release to this fork, the app has to be uninstalled first. That deletes the pairing, the history and the settings on the R1.
+
 ### With a Coding Agent
 
 1. Clone this repository.
 2. Open it in [Claude Code](https://claude.com/claude-code) or a similar agent.
 3. Connect the R1 by USB.
-4. Enter: `Set up my Rabbit R1 with this repository.`
+4. Enter: `Build this repository and set up my Rabbit R1 with the local build, not with a downloaded release.`
 
 The agent follows [AGENTS.md](AGENTS.md). It asks before any step that erases data. Three steps stay manual: accepting the USB debugging prompt on the R1, entering the SDK token, and pairing from the phone.
 
@@ -79,29 +134,29 @@ The agent follows [AGENTS.md](AGENTS.md). It asks before any step that erases da
 | R1 State | Guide |
 |---|---|
 | rabbitOS | [Install Android](docs/install-android.md), then [Setup](docs/setup.md) |
-| Android | [Setup](docs/setup.md) |
+| Android | [Setup](docs/setup.md), with the build above in place of the download |
+| haretic | [Setup](docs/setup.md) for the app, then [haretic](docs/haretic.md) for the side button, the wheel and the phone link |
 
 ## Updating
 
-Updating keeps the pairing, history and settings. The app restarts once.
+Updating keeps the pairing, history and settings, as long as the app is built on the same computer with the same signing key. Keep a copy of that key: `~/.android/debug.keystore`, unless your setup puts it elsewhere. The app restarts once.
 
 | Method | Steps |
 |---|---|
-| Coding agent | Connect the R1 by USB. Enter: `Update my Rabbit R1 to the latest release.` |
-| Manual | Connect the R1 by USB. Run `git pull`, then `scripts/install.sh`. |
+| Coding agent | Connect the R1 by USB. Enter: `Pull this repository, build it and update my Rabbit R1 with the local build.` |
+| Manual | Connect the R1 by USB. Run `git pull`, then the two commands under [Installation](#installation). |
 
-`scripts/install.sh` installs the newest release. To install a local build, pass its path.
-
-The app checks for a newer release once a day and shows it under **Settings > Version**. It does not install updates.
+The app checks once a day for a newer release **of the original** and shows it under **Settings > Version**. It does not install updates. A release shown there does not contain this fork's changes.
 
 ## Status
 
-Tested on one R1 with one Muse account. Report problems as issues. See [Known Limitations](docs/setup.md#known-limitations).
+Tested on one R1 with one Muse account. See [Tested](#tested) for what this fork has not checked yet. See [Known Limitations](docs/setup.md#known-limitations).
 
 ## Credits
 
 | Project | Contribution |
 |---|---|
+| [datasurfer82/r1-muse](https://github.com/datasurfer82/r1-muse) | The repository this one is forked from. |
 | [muse-r1](https://github.com/cameronapak/muse-r1) by Cameron Pak | The original app: pairing, transport, side button. |
 | [MUSE Gadget for Rabbit r1](https://github.com/youlim-bot/MUSE-Gadget-for-Rabbit-r1) by youlim-bot | The version this repository starts from. Android install research, camera, interpreting, library. |
 | [northstar-labs-ui](https://github.com/northstar-labs-ui) | Experimental iOS support for the phone link: the fixed Bluetooth address method, its guide and scripts. |
