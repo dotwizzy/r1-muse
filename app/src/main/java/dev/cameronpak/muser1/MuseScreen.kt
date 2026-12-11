@@ -13,6 +13,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -213,6 +214,8 @@ internal class MuseScreen(
         }
     }
     var onCamera: () -> Unit = {}
+    /** Local addition: open the list of Spaces (small apps Muse built). */
+    var onSpaces: () -> Unit = {}
     /** Any touch on the screen: lets the activity bring the screen back to full brightness. */
     var onActivity: () -> Unit = {}
 
@@ -274,7 +277,7 @@ internal class MuseScreen(
     /** A voice note was finished and waits to be sent, in this many parts. */
     var onNoteQueued: (Int) -> Unit = {}
     /** A swipe to the left, and one down from the top. */
-    var onSpaces: () -> Unit = {}
+    var onCards: () -> Unit = {}
     var onHistory: () -> Unit = {}
     /** A link in a bubble was tapped. */
     var onOpenLink: (String) -> Unit = {}
@@ -444,7 +447,7 @@ internal class MuseScreen(
             val dx = end.x - start.x; val dy = end.y - start.y
             if (page == 0) {
                 // Swipe to the left for the spaces, up from the lower half for the controls, down to put them away.
-                if (dx < -dp(70) && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy) && !hasOptions && tray.shown <= 0f) { onSpaces(); return true }
+                if (dx < -dp(70) && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy) && !hasOptions && tray.shown <= 0f) { onCards(); return true }
                 if (kotlin.math.abs(dy) < dp(60) || kotlin.math.abs(dy) < 1.5f * kotlin.math.abs(dx)) return false
                 if (dy < 0 && start.y > height * .45f && !hasOptions) { openTray(); return true }
                 if (dy > 0) {
@@ -928,6 +931,7 @@ internal class MuseScreen(
             ControlTray.Item("camera") { closeTray(); onCamera() },
             ControlTray.Item("notes") { closeTray(); setPage(3) },
             ControlTray.Item("chat") { closeTray(); setPage(-1) },
+            ControlTray.Item("spaces") { closeTray(); onSpaces() },
             ControlTray.Item("toys") { closeTray(); setPage(1) },
             ControlTray.Item("settings") { closeTray(); setPage(2) })
     } }
@@ -970,7 +974,23 @@ internal class MuseScreen(
     private var readingPaused = false
     private var followingLatest = true
 
+    /** The list in front, searched from the top layer down: history, cards and settings lie over the conversation. */
+    private fun frontList(group: ViewGroup = this): ScrollView? {
+        for (at in group.childCount - 1 downTo 0) {
+            val view = group.getChildAt(at)
+            if (view.visibility != View.VISIBLE) continue
+            if (view is ScrollView) return view
+            if (view is ViewGroup) frontList(view)?.let { return it }
+        }
+        return null
+    }
+
     internal fun scrollConversation(direction: Int, move: Boolean): Boolean {
+        val front = frontList() ?: return false
+        if (front !== scroll) {
+            if (move) front.smoothScrollBy(0, direction * dp(64))
+            return true // As below: both edges of the key, and at the ends of the list too.
+        }
         if (!conversation || !scroll.isShown) return false
         if (move) {
             scroll.requestFocus()

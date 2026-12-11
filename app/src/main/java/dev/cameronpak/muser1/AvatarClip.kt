@@ -30,6 +30,51 @@ internal class ClipTiming(kept: List<Int>, frames: Int, private val frameMs: Flo
     }
 }
 
+/**
+ * Finds the face of the idle clip in another clip of the same avatar, smaller. How close the idle clip stands
+ * differs from one avatar to the next, so it is measured. Pictures are greys, [SIDE] by [SIDE].
+ */
+internal object FaceMatch {
+    const val SIDE = 96
+    /** Shares of the picture. */
+    class Part(val left: Float, val top: Float, val size: Float)
+    // Where the face is in an idle clip.
+    private const val ACROSS = 22; private const val DOWN = 20
+    private fun x(i: Int) = .28f + .44f * i / (ACROSS - 1)
+    private fun y(i: Int) = .08f + .38f * i / (DOWN - 1)
+    /** Mean difference in grey above which it is not the same face seen from farther away. */
+    private const val ALIKE = 25
+    /** Null when the face is not found, or is as large as in the idle clip already. */
+    fun find(idle: List<IntArray>, clip: List<IntArray>): Part? {
+        val points = ACROSS * DOWN
+        val faces = idle.map { picture -> IntArray(points) { picture[(y(it / ACROSS) * SIDE).toInt() * SIDE + (x(it % ACROSS) * SIDE).toInt()] } }
+        val at = IntArray(points)
+        var best = Int.MAX_VALUE; var found: Part? = null; var percentFound = 0; var leftFound = 0; var topFound = 0
+        fun look(percents: IntProgression, lefts: (Int) -> IntProgression, tops: (Int) -> IntProgression, every: Int) {
+            best = Int.MAX_VALUE
+            for (percent in percents) {
+                val size = percent / 100f; val room = ((1 - size) * SIDE + .01f).toInt()
+                for (top in tops(room)) for (left in lefts(room)) {
+                    if (top !in 0..room || left !in 0..room) continue
+                    for (i in 0 until points step every) at[i] = (top + y(i / ACROSS) * size * SIDE).toInt() * SIDE + (left + x(i % ACROSS) * size * SIDE).toInt()
+                    for (face in faces) for (picture in clip) {
+                        var sum = 0; var i = 0
+                        while (i < points && sum < best) { sum += kotlin.math.abs(picture[at[i]] - face[i]); i += every }
+                        if (sum < best) { best = sum; percentFound = percent; leftFound = left; topFound = top; found = Part(left / SIDE.toFloat(), top / SIDE.toFloat(), size) }
+                    }
+                }
+            }
+        }
+        // Roughly first, with a third of the points and every other place, then closely around the best of those.
+        look(52..100 step 4, { 0..it step 2 }, { 0..it step 2 }, 3)
+        if (found == null) return null
+        val percent = percentFound; val left = leftFound; val top = topFound
+        look((percent - 4).coerceAtLeast(50)..(percent + 4).coerceAtMost(100) step 2, { left - 3..left + 3 }, { top - 3..top + 3 }, 1)
+        if (best > ALIKE * points) return null
+        return found?.takeIf { it.size < .97f }
+    }
+}
+
 /** One of Muse's clips, read once into memory: the pictures that differ, and when each is due. */
 internal class AvatarClip private constructor(val pictures: List<Bitmap>, val timing: ClipTiming) {
     val bytes = pictures.sumOf { it.allocationByteCount.toLong() }
@@ -43,19 +88,39 @@ internal class AvatarClip private constructor(val pictures: List<Bitmap>, val ti
     }
     companion object {
         private const val STEP = 24
-        /** Clips that show the whole Muse, while the idle clip shows it close up. Side by side that looks like a zoom. */
-        private val WHOLE_BODY = setOf("making_something.mp4", "waking.mp4")
-        /** The part of those clips, as shares of the picture, in which the face has the size and place it has in the idle clip. */
-        private const val CLOSE_LEFT = .195f
-        private const val CLOSE_TOP = .037f
-        private const val CLOSE_SIZE = .59f
-        private fun closeUp(frame: Bitmap): Bitmap {
-            val size = (minOf(frame.width, frame.height) * CLOSE_SIZE).toInt()
-            return Bitmap.createBitmap(frame, (frame.width * CLOSE_LEFT).toInt(), (frame.height * CLOSE_TOP).toInt(), size, size).also { if (it !== frame) frame.recycle() }
+        /** Clips in which some avatars stand farther off than in the idle clip. Side by side that looks like a zoom. */
+        private val MAY_STAND_BACK = setOf("making_something.mp4", "waking.mp4")
+        private val measured = java.util.concurrent.ConcurrentHashMap<String, List<FaceMatch.Part>>()
+        /** The part of a clip in which the Muse has the size and place it has in the idle clip beside it, or null for all of it. */
+        private fun closeUp(file: File, wanted: MediaMetadataRetriever.BitmapParams): FaceMatch.Part? {
+            val idle = File(file.parentFile, "idle.mp4")
+            if (file.name !in MAY_STAND_BACK || !idle.exists()) return null
+            val key = "${file.path} ${file.lastModified()} ${idle.lastModified()}"
+            measured[key]?.let { return it.firstOrNull() } // these clips are read again each time they play
+            val began = android.os.SystemClock.uptimeMillis()
+            fun greys(from: File, every: Int): List<IntArray> {
+                val source = MediaMetadataRetriever()
+                try {
+                    source.setDataSource(from.path)
+                    val frames = source.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull() ?: 0
+                    return (0 until frames step every).mapNotNull { source.getFrameAtIndex(it, wanted) }.filter { it.width == it.height }.map { frame ->
+                        val small = Bitmap.createScaledBitmap(frame, FaceMatch.SIDE, FaceMatch.SIDE, true)
+                        IntArray(FaceMatch.SIDE * FaceMatch.SIDE).also { small.getPixels(it, 0, FaceMatch.SIDE, 0, 0, FaceMatch.SIDE, FaceMatch.SIDE)
+                            for (i in it.indices) it[i] = (Color.red(it[i]) * 30 + Color.green(it[i]) * 59 + Color.blue(it[i]) * 11) / 100 }
+                    }
+                } finally { source.release() }
+            }
+            return runCatching {
+                val near = greys(idle, 60); val far = greys(file, 30); val read = android.os.SystemClock.uptimeMillis()
+                FaceMatch.find(near, far).also { android.util.Log.i("MuseR1", "avatar: measured ${file.name}, ${read - began} ms to read, ${android.os.SystemClock.uptimeMillis() - read} ms to look") }
+            }.getOrNull().also { measured[key] = listOfNotNull(it) }
+        }
+        private fun cut(frame: Bitmap, part: FaceMatch.Part): Bitmap {
+            val size = (frame.width * part.size).toInt()
+            return Bitmap.createBitmap(frame, (frame.width * part.left).toInt(), (frame.height * part.top).toInt(), size, size).also { if (it !== frame) frame.recycle() }
         }
         /** Takes a second or two, so never on the main thread. Throws when the file cannot be read. */
         fun read(file: File): AvatarClip {
-            val close = file.name in WHOLE_BODY
             val source = MediaMetadataRetriever()
             try {
                 source.setDataSource(file.path)
@@ -64,11 +129,13 @@ internal class AvatarClip private constructor(val pictures: List<Bitmap>, val ti
                 val duration = number(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 require(frames in 1..600 && duration > 0) { "unexpected clip: $frames frames, $duration ms" }
                 val wanted = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
+                val part = closeUp(file, wanted)
+                if (part != null) android.util.Log.i("MuseR1", "avatar: ${file.name} shown from %.2f, %.2f, size %.2f".format(java.util.Locale.ROOT, part.left, part.top, part.size))
                 val kept = ArrayList<Int>(); val pictures = ArrayList<Bitmap>(); var last: IntArray? = null
                 // A few at a time: all of a clip's frames at once would take over 100 MB before the repeats are dropped.
                 for (start in 0 until frames step STEP) source.getFramesAtIndex(start, minOf(STEP, frames - start), wanted).forEachIndexed { i, frame ->
                     val look = sample(frame)
-                    if (last?.let { differs(it, look) } != false) { kept += start + i; pictures += if (close) closeUp(frame) else frame; last = look } else frame.recycle()
+                    if (last?.let { differs(it, look) } != false) { kept += start + i; pictures += if (part != null) cut(frame, part) else frame; last = look } else frame.recycle()
                 }
                 return AvatarClip(pictures, ClipTiming(kept, frames, duration.toFloat() / frames))
             } finally { source.release() }

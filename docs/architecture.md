@@ -10,7 +10,7 @@ One Android app, package `dev.cameronpak.muser1`, plain Kotlin views, no UI fram
 | `pairing/` | Bluetooth pairing with the Muse phone app. |
 | `transport/NoiseSession.kt`, `WireCodec.kt` | Encrypted link and message framing. Derived from the Muse gadget SDK; see `transport/PROVENANCE.md`. |
 | `transport/MuseConnection.kt` | Connects, registers the device and its commands, sends text, voice and photos, answers commands Muse invokes. Holds the device description Muse reads. |
-| `transport/ReplyTracker.kt` | Turns the event stream into replies, follow-up answers, status text, browser activity, pictures and cards. |
+| `transport/ReplyTracker.kt` | Turns the event stream into replies, follow-up answers, status text, browser activity, pictures, cards and Space cards. |
 | `transport/VoiceLink.kt` | The second connection a live call runs on, and the call's signalling: voice call and video call. |
 | `transport/CallJoin.kt` | The video call's join message (Thrift Compact). |
 | `transport/CallMedia.kt` | The video call's media: connectivity checks over UDP, SRTP, RTP, H.264 reassembly. |
@@ -42,8 +42,9 @@ Protocol notes:
   envelopes back. The control stream is `POST /link-control` there, not `/api/gadget/control`. A body larger than
   the phone's message limit goes as a request followed by body chunks. When the R1's own network returns, it asks
   the phone to close the tunnel and connects directly.
-- A side-button turn over the phone link still goes as compressed audio to the phone, not as a recording through
-  the tunnel: it is several seconds faster. The reply text arrives through the tunnel as a message.
+- A side-button turn over the phone link goes as a recording through the tunnel, like a turn on Wi-Fi, and its reply
+  is spoken. With Muse's voice off or the sound muted it goes as compressed audio to the phone instead: several
+  seconds faster, but the phone app runs that turn without asking for speech, so Muse has none (HTTP 400).
 - The phone link is a second way to Muse, not a second pairing. The phone app runs the turn as the R1, with the
   R1's own token pair, which it asks for on every connection. The R1 keeps refreshing that pair itself.
 - Android gives the R1 a new Bluetooth address every few minutes, and the phone app remembers a gadget by
@@ -59,7 +60,7 @@ Protocol notes:
 |---|---|
 | `MainActivity.kt` | Owns the connection, a turn's life cycle, speech, settings, sleep and wake, test hooks. Large; also holds the older interface. |
 | `VoiceNotes.kt`, `NoteFiles.kt` | The voice-note recorder and its files. A note is written as WAV parts of under a minute and queued for sending under names that carry the part number. |
-| `Spaces.kt`, `ChatHistoryPage.kt` | Pages laid over the avatar: the cards Muse keeps here, and the history of the whole conversation. Also the card shown while the device is being looked for. |
+| `Cards.kt`, `ChatHistoryPage.kt` | Pages laid over the avatar: the cards Muse keeps here, and the history of the whole conversation. Also the card shown while the device is being looked for. |
 | `ColourFix.kt`, `Chime.kt` | Colour correction of the main screen; a bell at full volume. |
 | `MuseScreen.kt` | The simple-mode screen: avatar, captions, conversation bubbles, cards in the chat, lock, tumble, music pill, overlays. |
 | `AvatarVideo.kt`, `AvatarClip.kt` | Loop the avatar clips from memory, evenly paced and faded. Show a clip with a light backdrop in a cutout. |
@@ -69,6 +70,7 @@ Protocol notes:
 | `ControlTray.kt`, `Panels.kt` | The swipe-up tray, settings pages, voice notes. |
 | `Polish.kt` | Alarm card, theme picker, weather, score and briefing cards. |
 | `Toys.kt` | The four games. |
+| `Spaces.kt` | Files of a Space (a small web app Muse built): fetched from the workspace with the gadget file call, kept on the device, and served to the page viewer under an address of its own per Space. |
 | `Music.kt` | Reads what is playing from Android's media sessions; pill and card. |
 | `Bluetooth.kt`, `WebActivity.kt`, `CameraActivity.kt` | Bluetooth page, in-app page viewer, camera. |
 | `SideButtonService.kt`, `SideButtonGesture.kt` | Accessibility service that reads the side button and wheel. |

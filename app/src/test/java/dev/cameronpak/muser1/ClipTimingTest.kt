@@ -35,4 +35,19 @@ class ClipTimingTest {
         assertFalse(AvatarClip.differs(start, IntArray(1000) { if (it < 50) 101 else 100 }))
         assertTrue(AvatarClip.differs(start, IntArray(1000) { if (it < 100) 101 else 100 }))
     }
+    /** A round head with two eyes and a hat on black, [size] as large as in the idle clip and moved. */
+    private fun muse(size: Float, left: Float, top: Float) = IntArray(FaceMatch.SIDE * FaceMatch.SIDE) { i ->
+        val x = ((i % FaceMatch.SIDE + .5f) / FaceMatch.SIDE - left) / size; val y = ((i / FaceMatch.SIDE + .5f) / FaceMatch.SIDE - top) / size
+        fun inside(cx: Float, cy: Float, r: Float) = (x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r
+        when { inside(.42f, .30f, .025f) || inside(.58f, .30f, .025f) -> 10; y < .18f && inside(.5f, .3f, .24f) -> 110; inside(.5f, .3f, .24f) -> 215; y > .5f && x in .2f.. .8f -> 60; else -> 0 }
+    }
+    @Test fun findsHowFarBackTheMuseStands() {
+        val idle = listOf(muse(1f, 0f, 0f))
+        for ((size, left, top) in listOf(Triple(.6f, .2f, .04f), Triple(.92f, .04f, 0f))) {
+            val part = FaceMatch.find(idle, listOf(muse(size, left, top)))!!
+            assertEquals(size, part.size, .03f); assertEquals(left, part.left, .03f); assertEquals(top, part.top, .03f)
+        }
+        assertNull(FaceMatch.find(idle, idle))                                            // already as large
+        assertNull(FaceMatch.find(idle, listOf(IntArray(FaceMatch.SIDE * FaceMatch.SIDE) { it % 7 * 36 }))) // no face at all
+    }
 }

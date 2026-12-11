@@ -84,7 +84,8 @@ sh am start -n $PKG/.MainActivity >/dev/null
 
 say "Checks"
 sh settings get secure enabled_accessibility_services | grep -q SideButtonService && echo "side button service: on" || echo "side button service: OFF"
-if sh dumpsys input | grep -q '/data/system/devices/keylayout/mtk-kpd.kl'; then echo "side button key map: installed"
+if sh dumpsys input | grep -qE '/data/system/devices/keylayout/(mtk-kpd|r1-muse-side).kl'; then echo "side button key map: installed"
+elif sh getprop ro.system.build.fingerprint | grep -q '^haretic/'; then echo "side button key map: NOT installed. This is haretic: run scripts/setup-haretic.sh; see docs/haretic.md."
 else echo "side button key map: NOT installed. Hold-to-talk on the side button needs it; see docs/setup.md, step 4."; fi
 if sh "run-as $PKG sh -c 'test -s no_backup/credentials.enc'" 2>/dev/null; then echo "Muse credentials: present"
 else echo "Muse credentials: none yet. The owner runs scripts/import-token.sh, then pairs from the phone."; fi

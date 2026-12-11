@@ -72,9 +72,9 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
-| Swipe left on the avatar | Opens Spaces: the cards Muse keeps for you. |
+| Swipe left on the avatar | Opens the cards Muse keeps for you. |
 | Swipe down from the top | Opens the history: the latest messages with Muse from all your devices. |
-| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
+| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, Spaces, games, settings. |
 | Turn the R1 upside down | The avatar tumbles and the screen rotates. **Settings > Turn when upside down** switches this off. Android's own rotation setting has no effect on it. |
 
 ## Voice Notes
@@ -97,13 +97,32 @@ Muse can do these when asked. The commands are in `transport/CharmCommands.kt`.
 | Ask for | Effect |
 |---|---|
 | Louder, silent mode, brighter, larger text, colour correction, screen timeout, what a double press does | Changes the setting. All of them are in **Settings** too. |
-| A space, such as a daily quote | Adds or updates a card in Spaces. |
+| A card, such as a daily quote | Adds or updates one of the cards behind the swipe to the left. |
 | Something nearby | Muse reads the R1's position. Off until you turn on **Settings > Security > Location for Muse**. |
 | Finding the R1, from the Muse phone app | The R1 rings at full volume and shows a message until someone selects **Found it**. |
 
+## Spaces
+
+A Space is a small app that Muse builds on request. Ask for one by voice, for example "Build me a space: a dice roller with sound."
+
+| Action | Result |
+|---|---|
+| Muse finishes a Space | Its card appears in the conversation: preview picture, name and **Open**. |
+| Tap **Open** | The Space runs full screen. The round button closes it. |
+| Tap **Spaces** in the tray | Lists the Spaces the R1 knows: those built while it was connected and those in the recent conversation. |
+| Hold a row in the list, then tap it | Removes the Space from the list and deletes the R1's copy. The Space stays in Muse. |
+
+The R1 keeps a copy of each Space it has opened, so a kept Space opens without a connection to Muse.
+
 ## Phone Link
 
-The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default. Android support was tested on one device, a Samsung Galaxy Z Fold 8. iOS and iPadOS support is being worked on: setup from the Muse app there does not complete yet.
+The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default.
+
+| Phone | Status | What the R1 needs |
+|---|---|---|
+| Android | Tested on one device, a Samsung Galaxy Z Fold 8. | Nothing more. **Settings > Agent > Android RPA bonding** stays on, and step 5 pairs the two over Bluetooth. |
+| iPhone | Contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). Tested on an iPhone 16 Pro. | A fixed Bluetooth address on the R1: see [Persistent Public BLE Address](ble-public-address.md). The R1 then skips the Bluetooth pairing in step 5. |
+| iPad | Setup does not complete yet. | |
 
 Setting up the phone link replaces the R1's pairing. The R1 gets a new token and keeps its own connection to Muse.
 
@@ -111,7 +130,7 @@ Setting up the phone link replaces the R1's pairing. The R1 gets a new token and
 2. In the Muse phone app, open **Settings > Devices** and add a gadget. Select the name from step 1.
 3. On the R1, select **Confirm** in the **Pair with Muse** box.
 4. In the phone app, skip the Wi-Fi step. Select replace if the app asks.
-5. A Bluetooth pairing code appears on the phone and on the R1. Select **Pair** on both within 30 seconds. If the code appears twice, accept it twice.
+5. A Bluetooth pairing code appears on the phone and on the R1. Select **Pair** on both within 30 seconds. If the code appears twice, accept it twice. On an R1 with a fixed Bluetooth address no code appears.
 6. Check **Settings > Agent > Phone link** on the R1. It reads **On. Phone connected**.
 
 | Situation | Behaviour |
@@ -134,7 +153,7 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 
 ## Known Limitations
 
-- Spaces are kept on the R1. Spaces made in the Muse app on another device do not appear, because the gadget interface does not offer them.
+- Cards are kept on the R1 only.
 - A lost R1 can ring and show a message. It cannot be locked or erased from a distance.
 - Colour correction covers this app's main screen, not the camera or Android's own screens.
 - Tested with one avatar. Other avatar shapes are untested in the tumble animation.
@@ -142,6 +161,9 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - An avatar with a light backdrop can show as a full square for a moment on the first launch after an update.
 - Weather, score and briefing cards appear only when Muse calls the matching device command. If the reply is text only, ask Muse to "show it on my Rabbit".
 - Score cards show team initials. Muse does not send logos.
+- A Space runs from the R1's copy of its files, outside the Muse app. Parts of a Space that call Muse's servers do not work.
+- A Space has no access to the microphone or camera.
+- The Spaces list holds only Spaces from the recent conversation. An older Space appears after Muse builds or changes it again.
 - No talking-mouth animation outside a live call. Muse does not provide those clips to gadgets.
 - Live calls are experimental in the Muse gadget SDK and can change or stop working.
 - A live call is half duplex: while Muse speaks, the microphone sends silence, so Muse cannot be interrupted by voice.
@@ -152,10 +174,10 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - Live calls do not run over the phone link. A double press says that live calls need Wi-Fi.
 - The avatar does not refresh over the phone link. A changed avatar appears when the R1 is next online by itself.
 - A photo question takes several seconds longer over the phone link than on Wi-Fi.
-- The phone link does not set up from the Muse app on iOS or iPadOS. The app stops after the confirmation on the R1.
-- The phone link was tested with one phone. It needs the Muse phone app running and connected to Muse.
+- The phone link does not set up from the Muse app on iPadOS. The app stops at the confirmation on the R1.
+- The phone link needs the Muse phone app running and connected to Muse.
 - One phone holds the phone link at a time. Setting it up from a second phone ends it for the first.
-- Without the Bluetooth pairing in step 5 of [Phone Link](#phone-link), the phone cannot find the R1 again after a disconnect.
+- Without the Bluetooth pairing in step 5 of [Phone Link](#phone-link), or a [fixed Bluetooth address](ble-public-address.md) on the R1, the phone cannot find the R1 again after a disconnect.
 - The R1 and the phone share one token pair. In the first 1.3 builds a renewal on one side could leave the other with a dead copy: turns failed, or the R1 reported that pairing needs renewal. The current 1.3 keeps the two in step. If either still happens, set the gadget up again from the phone.
 - The release build is debuggable, which the USB token import requires. A person with the unlocked device and an authorised cable can read app data.
 

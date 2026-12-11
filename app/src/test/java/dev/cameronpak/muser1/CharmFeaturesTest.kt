@@ -17,12 +17,12 @@ class CharmFeaturesTest {
         assertEquals(1f, green[0], .001f); assertTrue(green[6] > .3f)
         assertEquals(ColourFix.BLUE, ColourFix.of("blue")); assertEquals(ColourFix.OFF, ColourFix.of("nonsense"))
     }
-    @Test fun aSpaceNeedsATitleAndSomethingToSay() {
-        val space = SpaceStore.read(JSONObject("""{"title":"Daily Quote","body":"Less is more.","value":null}"""), 9)
-        assertEquals(Space("daily-quote", "Daily Quote", "", "Less is more.", 9), space)
-        assertEquals("città-oggi", SpaceStore.read(JSONObject("""{"title":"Città, oggi!","value":"18°"}"""), 0).id)
+    @Test fun aCardNeedsATitleAndSomethingToSay() {
+        val card = CardStore.read(JSONObject("""{"title":"Daily Quote","body":"Less is more.","value":null}"""), 9)
+        assertEquals(HomeCard("daily-quote", "Daily Quote", "", "Less is more.", 9), card)
+        assertEquals("città-oggi", CardStore.read(JSONObject("""{"title":"Città, oggi!","value":"18°"}"""), 0).id)
         for (bad in listOf("""{"body":"x"}""", """{"title":"x"}""", """{"title":"!!","value":"1"}"""))
-            assertThrows(IllegalArgumentException::class.java) { SpaceStore.read(JSONObject(bad), 0) }
+            assertThrows(IllegalArgumentException::class.java) { CardStore.read(JSONObject(bad), 0) }
     }
     @Test fun everyCommandIsDescribed() = CharmCommands.specs.forEach { (name, spec) ->
         assertTrue(name, spec.getString("description").length > 40 && spec.has("required") && spec.has("optional") && spec.getInt("timeout_ms") >= 15000)

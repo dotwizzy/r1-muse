@@ -1,0 +1,3 @@
+# Rabbit R1 side button on haretic (LineageOS 24). PAIRING wakes Android and reaches Muse r1.
+key 116 PAIRING
+key 143 WAKEUP

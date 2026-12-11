@@ -555,9 +555,12 @@ class MainActivity : MuseActivity() {
             screen.onCamera = { cameraButton.performClick() }
             screen.onActivity = { stayAwake() }
             screen.onNoteQueued = { parts -> noteQueued(parts) }
-            screen.onSpaces = { openSpaces() }
+            screen.onCards = { openCards() }
             screen.onHistory = { openHistory() }
+            registerReceiver(bluetoothState, android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED))
             screen.onOpenLink = { url -> openLink(url) }
+            screen.onSpaces = { showSpaces() }
+            SpaceFiles.link = { connection }
             screen.settingsRows = {
                 val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
                 listOf(
@@ -606,7 +609,7 @@ class MainActivity : MuseActivity() {
                     SettingsRow("Device", "Side button") { leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     SettingsRow("Agent", "Muse's own voice", { if (museVoice) "On" else "Off" }) {
                         ui.edit().putBoolean("muse_voice", !museVoice).apply(); connection?.voiceReplies = museVoice },
-                    SettingsRow("Agent", "Spaces", { SpaceStore(this).all().size.toString() }) { openSpaces() },
+                    SettingsRow("Agent", "Cards", { CardStore(this).all().size.toString() }) { openCards() },
                     SettingsRow("Agent", "History") { openHistory() },
                     SettingsRow("Agent", "Unsent notes", { unsentNotes().size.let { if (it == 0) "None" else "$it" } }) { showUnsentNotes() },
                     SettingsRow("Agent", "Ignored from Muse", { unhandled.all.size.let { if (it == 0) "Nothing" else "$it kinds" } }) {
@@ -618,6 +621,7 @@ class MainActivity : MuseActivity() {
                             .setPositiveButton("Clear") { _, _ -> unhandled.edit().clear().apply(); screen.refreshSettings() }.show() },
                     SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else if (gadgetReady && (!connected || connection?.viaTunnel == true)) "Needs Wi-Fi. Not available over the phone link" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
                     SettingsRow("Agent", "Phone link", { phoneLinkLabel() }) { togglePhoneLink() },
+                    SettingsRow("Agent", "Android RPA bonding", { androidRpaBondingLabel() }) { toggleAndroidRpaBonding() },
                     SettingsRow("Agent", "Reconnect to Muse", { if (connected) "Connected" else "Offline" }) { disconnect(); connect() },
                     SettingsRow("Agent", "Refresh avatar", { avatarStatus }) {
                         val link = connection
@@ -751,7 +755,7 @@ class MainActivity : MuseActivity() {
         super.onNewIntent(next);setIntent(next)
         // Local test hook: adb shell am start -n …/.MainActivity --es r1_test tumble|celebrate|wake
         if (BuildConfig.DEBUG) when (next.getStringExtra("r1_test")) { "gadget" -> { startGadgetLink(); return }; "gadget_fresh" -> { startGadgetLink(fresh = true); return }; "classic_fresh" -> { startClassicFresh(); return }; "gadget_stop" -> { pairing?.close(); pairing = null; stopPhoneLink(); return } }
-        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
+        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "peek" -> connection?.let { c -> scope.launch(Dispatchers.IO) { val at = next.getStringExtra("path").orEmpty(); if (at.startsWith("workspace/ts-spaces/")) { val b = runCatching { c.file(at, 2 * 1024 * 1024) }.getOrNull(); (String(b ?: ByteArray(0)).take(6000)).chunked(3000).forEach { android.util.Log.i("MuseR1", "peek ${b?.size}: $it") } } } }; "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
     }
     internal val replyMuted get() = quietMode
     internal fun toggleReplyMute() {
@@ -1264,6 +1268,20 @@ class MainActivity : MuseActivity() {
                         "**Browser**: " + title + (if (domain.isBlank()) "" else "\n" + domain.removePrefix("www.")) + open)
                 }
             }
+            "space" -> {
+                val id = data.optString("id"); val slug = data.optString("slug"); val name = data.optString("name")
+                if (slug.isNotBlank()) rememberSpaces(listOf(slug to name), front = true)
+                if (id.isBlank() || slug.isBlank() || !firstTime("space-$id")) return
+                if (android.os.SystemClock.elapsedRealtime() - connectedAt < 4000) return
+                // The preview is a file in the workspace: keep the path after /fs/raw/, drop the version query.
+                val shot = runCatching { java.net.URLDecoder.decode(data.optString("preview").substringAfter("/fs/raw/", "").substringBefore('?'), "UTF-8") }.getOrDefault("")
+                scope.launch {
+                    val files = if (shot.isBlank()) emptyList() else fetchPictures(link, listOf(shot))
+                    kotlinx.coroutines.delay(900) // after the message it belongs to
+                    addToChat("card-space-$id", (if (files.isEmpty()) "" else "[[r1_images:" + files[0].name + "]]\n") +
+                        "**" + name + "**\n" + tr("Space") + "\n[[r1_link:r1space:" + slug + "|" + tr("Open") + "]]")
+                }
+            }
             "card" -> {
                 val id = data.optString("id"); val text = data.optString("text")
                 if (id.isBlank() || text.isBlank() || !firstTime("card-$id")) return
@@ -1471,21 +1489,21 @@ class MainActivity : MuseActivity() {
                     screen.postDelayed({ showLostCard() }, if (dark) 1500L else 0L)
                     answer(json().put("ringing", true).put("seconds", seconds))
                 }
-                "space.set" -> {
-                    val space = SpaceStore.read(params, System.currentTimeMillis())
-                    if (!SpaceStore(this).put(space)) { refuse("full: there is room for ${SpaceStore.MOST} cards. Remove one with space.remove first"); return }
-                    spacesPage?.refresh()
+                "card.set" -> {
+                    val card = CardStore.read(params, System.currentTimeMillis())
+                    if (!CardStore(this).put(card)) { refuse("full: there is room for ${CardStore.MOST} cards. Remove one with card.remove first"); return }
+                    cardsPage?.refresh()
                     if (params.optBoolean("show") && !locked && !recording && !inCall && !screen.noteRunning) {
                         val dark = asleepLink
-                        wakeScreen(); stayAwake(); screen.postDelayed({ openSpaces(space.id) }, if (dark) 1500L else 0L)
-                    } else if (!asleepLink) screen.flashPill("Space updated: ${space.title}", 4000)
-                    answer(json().put("id", space.id).put("saved", true))
+                        wakeScreen(); stayAwake(); screen.postDelayed({ openCards(card.id) }, if (dark) 1500L else 0L)
+                    } else if (!asleepLink) screen.flashPill("Card updated: ${card.title}", 4000)
+                    answer(json().put("id", card.id).put("saved", true))
                 }
-                "space.list" -> answer(json().put("spaces", org.json.JSONArray(SpaceStore(this).all().map {
+                "card.list" -> answer(json().put("cards", org.json.JSONArray(CardStore(this).all().map {
                     json().put("id", it.id).put("title", it.title).put("value", it.value).put("body", it.body).put("updated_ms", it.updated) })))
-                "space.remove" -> {
-                    if (!SpaceStore(this).remove(params.optString("id"))) { refuse("not_found: no card has that id. space.list shows them"); return }
-                    spacesPage?.refresh(); answer(json().put("removed", true))
+                "card.remove" -> {
+                    if (!CardStore(this).remove(params.optString("id"))) { refuse("not_found: no card has that id. card.list shows them"); return }
+                    cardsPage?.refresh(); answer(json().put("removed", true))
                 }
             }
         } catch (error: IllegalArgumentException) { refuse("invalid_params: " + (error.message ?: "check the values")) }
@@ -1549,11 +1567,11 @@ class MainActivity : MuseActivity() {
         if (on && !ClockWeather.permitted(this)) { leftForCamera = true; ClockWeather.request(this) }
     }
 
-    private var spacesPage: SpacesPage? = null
-    private fun openSpaces(id: String? = null) {
+    private var cardsPage: CardsPage? = null
+    private fun openCards(id: String? = null) {
         screen.setLocked(false)
-        val page = SpacesPage(this, AvatarSync.accentBright(this), SpaceStore(this)) { spacesPage = null; screen.hideOverlay() }
-        page.refresh(id); spacesPage = page; screen.showOverlay(page); stayAwake()
+        val page = CardsPage(this, AvatarSync.accentBright(this), CardStore(this)) { cardsPage = null; screen.hideOverlay() }
+        page.refresh(id); cardsPage = page; screen.showOverlay(page); stayAwake()
     }
     private fun openHistory() {
         val page = ChatHistoryPage(this, AvatarSync.accentBright(this)) { screen.hideOverlay() }
@@ -1588,7 +1606,64 @@ class MainActivity : MuseActivity() {
         foundCard?.let { screen.hideOverlay(it) }; foundCard = null
     }
 
+    // Local addition: the Spaces this r1 knows of, newest first, kept as slug and name.
+    private fun knownSpaces(): List<Pair<String, String>> = runCatching {
+        val rows = org.json.JSONArray(getSharedPreferences("spaces", MODE_PRIVATE).getString("list", "[]"))
+        (0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("slug") to row.getString("name") } }
+    }.getOrDefault(emptyList())
+    private fun rememberSpaces(found: List<Pair<String, String>>, front: Boolean): Boolean {
+        val before = knownSpaces()
+        val prefs = getSharedPreferences("spaces", MODE_PRIVATE)
+        val hidden = prefs.getStringSet("hidden", emptySet()).orEmpty()
+        // A Space removed from the list stays out when the chat is read again; a new build brings it back.
+        if (front && found.any { it.first in hidden }) prefs.edit().putStringSet("hidden", hidden - found.map { it.first }.toSet()).apply()
+        val fresh = found.filter { (slug, name) -> slug.isNotBlank() && (front || slug !in hidden) && before.none { it.first == slug && it.second == name } }
+        if (fresh.isEmpty()) return false
+        val kept = before.filter { old -> fresh.none { it.first == old.first } }
+        val next = (if (front) fresh + kept else kept + fresh).take(60)
+        getSharedPreferences("spaces", MODE_PRIVATE).edit().putString("list", org.json.JSONArray().apply {
+            next.forEach { (slug, name) -> put(org.json.JSONObject().put("slug", slug).put("name", name)) } }.toString()).apply()
+        return true
+    }
+    /** Take a Space off this r1's list and drop its kept copy. The Space itself stays with Muse. */
+    private fun forgetSpace(slug: String) {
+        val prefs = getSharedPreferences("spaces", MODE_PRIVATE)
+        prefs.edit().putStringSet("hidden", prefs.getStringSet("hidden", emptySet()).orEmpty() + slug)
+            .putString("list", org.json.JSONArray().apply { knownSpaces().filter { it.first != slug }.forEach { (s, n) -> put(org.json.JSONObject().put("slug", s).put("name", n)) } }.toString()).apply()
+        SpaceFiles.forget(this, slug)
+    }
+    private fun forgetSpaces() {
+        getSharedPreferences("spaces", MODE_PRIVATE).edit().clear().apply()
+        java.io.File(filesDir, "spaces").deleteRecursively()
+    }
+    /** The Spaces list, opened from the tray. It also looks through the recent chat for Spaces built elsewhere. */
+    private fun showSpaces() {
+        var removing = "" // the row held down: its next tap removes it
+        val panel = SettingsPanel(this, AvatarSync.accentBright(this), {
+            knownSpaces().map { (slug, name) -> SettingsRow("Built by Muse \u00B7 hold to remove", name, { if (removing == slug) "Remove?" else "Open" }, hold = { removing = slug }) {
+                if (removing == slug) { removing = ""; forgetSpace(slug) } else { removing = ""; openSpace(slug) } } }
+                .ifEmpty { listOf(SettingsRow("Ask Muse to build one", "No Spaces yet") {}) }
+        }, { screen.hideOverlay() }, "Spaces")
+        screen.showOverlay(panel)
+        val link = connection ?: return
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { link.spaces(100) }.getOrDefault(emptyList()) }
+            if (rememberSpaces(found, front = false) && panel.isAttachedToWindow) panel.rebuild()
+        }
+    }
+    /** Local addition: fetch a Space's entry page from the workspace, then run the Space in the page viewer. */
+    private fun openSpace(slug: String) {
+        if (!SpaceFiles.slug.matches(slug)) return
+        screen.flashPill("Opening\u2026", 2500)
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { SpaceFiles.prepare(this@MainActivity, slug) }
+            if (!ready) { screen.flashPill("Could not load the Space", 4000); return@launch }
+            leftForCamera = true
+            startActivity(Intent(this@MainActivity, WebActivity::class.java).putExtra("space", slug))
+        }
+    }
     private fun openLink(url: String) {
+        if (url.startsWith("r1space:")) { openSpace(url.removePrefix("r1space:")); return }
         if (!url.startsWith("http")) return
         leftForCamera = true // keep the Muse link while the page is open
         startActivity(Intent(this, WebActivity::class.java).putExtra("url", url))
@@ -2005,14 +2080,50 @@ class MainActivity : MuseActivity() {
     /** True when a phone is connected over the gadget link and has proved it is the owner's. */
     private val gadgetReady get() = phoneLink?.gadget?.let { it.ready && it.proved } == true
     private val phoneLinkOn get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("phone_link", false)
+    private val staticBleAddress: Boolean by lazy {
+        dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.isStaticPublicAddress()
+    }
+    private val androidRpaBonding: Boolean
+        get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("android_rpa_bonding", true)
+    private fun androidRpaBondingLabel() = when {
+        staticBleAddress -> "Not needed (static BLE address)"
+        androidRpaBonding -> "On (for Android phones)"
+        else -> "Off (for iPhone)"
+    }
+    private fun toggleAndroidRpaBonding() {
+        val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+        if (staticBleAddress) {
+            MuseAlertDialogBuilder(this).setTitle("Static BLE address active")
+                .setMessage("This R1 advertises a non-rotating public BLE address (${dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.LE_PRIVACY_PROP}=false), so iOS and Android reconnect without OS Bluetooth bonding.")
+                .setPositiveButton("Close", null).show()
+            return
+        }
+        if (androidRpaBonding) {
+            ui.edit().putBoolean("android_rpa_bonding", false).apply()
+            screen.refreshSettings()
+            return
+        }
+        MuseAlertDialogBuilder(this).setTitle("Android RPA bonding")
+            .setMessage("OS Bluetooth bonding lets unpatched Android phones follow rotating addresses, but breaks iOS reconnects. For iOS or bond-free Android, apply the static BLE address patch in docs/ble-public-address.md instead.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Turn on") { _, _ ->
+                ui.edit().putBoolean("android_rpa_bonding", true).apply()
+                screen.refreshSettings()
+            }.show()
+    }
     private fun phoneLinkLabel() = when {
         !phoneLinkOn -> "Off"
         gadgetReady -> "On. Phone connected"
         phoneLink == null -> "On. Not running"
+        staticBleAddress -> "On. Waiting (static BLE address)"
         else -> "On. Waiting for your phone"
     }
+    /** A network that Android has found to reach the internet. A Wi-Fi with no way out, such as a hotel's before its
+     *  sign-in page, does not count: the phone can still carry the session there. */
     private fun ownNetwork(): Boolean = getSystemService(android.net.ConnectivityManager::class.java).let { cm ->
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
+        cm.getNetworkCapabilities(cm.activeNetwork)?.let {
+            it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } == true }
     /** Ask the phone for the tunnel exactly while it is needed: the phone is there and this r1 has no network. */
     private fun updateTunnel() { phoneLink?.gadget?.wantTunnel(gadgetReady && !ownNetwork()) }
     private val tunnelInbox = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -2030,17 +2141,31 @@ class MainActivity : MuseActivity() {
         ui.edit().putBoolean("phone_link", true).apply()
         startGadgetLink()
         screen.refreshSettings()
-        if (phoneLink != null) screen.showNotice("Phone link is on.\n\nIn Muse on your phone, add a gadget and choose ${store.identity.gadgetName}.\n\nThen confirm here, and accept the Bluetooth pairing on both.")
+        if (phoneLink != null) {
+            val bondHint = if (dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.shouldAutoBond(staticBleAddress, androidRpaBonding))
+                ", and accept the Bluetooth pairing on both."
+            else "."
+            screen.showNotice("Phone link is on.\n\nIn Muse on your phone, add a gadget and choose ${store.identity.gadgetName}.\n\nThen confirm here$bondHint")
+        }
     }
     private fun stopPhoneLink() { gadgetTicker?.cancel(); gadgetAudio?.close(); gadgetAudio = null; phoneLink?.close(); phoneLink = null; gadgetTalking = false }
     /** Start the link if the owner switched it on and it is not running: at launch, and when Bluetooth comes back. */
-    private fun resumePhoneLink() {
+    private fun resumePhoneLink(freshBluetooth: Boolean = false) {
         // Not while another setup holds the Bluetooth server: one at a time.
         if (!phoneLinkOn || phoneLink != null || pairing != null || store.sdkToken() == null) return
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) return
         if (!getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) return
-        startGadgetLink()
+        startGadgetLink(freshBluetooth = freshBluetooth)
+    }
+    /** Bluetooth going off ends the server and its advertisement without a word to this app; start afresh when it is back. */
+    private val bluetoothState = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            when (intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
+                android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF -> if (phoneLink != null) { stopPhoneLink(); screen.refreshSettings() }
+                android.bluetooth.BluetoothAdapter.STATE_ON -> { resumePhoneLink(freshBluetooth = true); screen.refreshSettings() }
+            }
+        }
     }
     /** Local test of the Bluetooth gadget link: the r1 stays reachable for the phone, and setup is confirmed here. */
     /** Diagnostic: the setup this app has always used (confirmed in the phone app, no gadget service), as a gadget
@@ -2056,7 +2181,7 @@ class MainActivity : MuseActivity() {
         android.util.Log.i("Gadget", "classic link started=" + server.start() + " as " + identity.bleName)
     }
 
-    private fun startGadgetLink(fresh: Boolean = false) {
+    private fun startGadgetLink(fresh: Boolean = false, freshBluetooth: Boolean = false) {
         if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
         pairingWindow?.cancel(); pairing?.close(); pairing = null; stopPhoneLink()
         var prompt: android.app.AlertDialog? = null
@@ -2080,7 +2205,19 @@ class MainActivity : MuseActivity() {
                 val old = store.credentials()
                 if (old == null) false else { store.save(DeviceCredentials(old.deviceId, access, refresh, old.apiUrlV2, old.noiseHost))
                     connection?.adopt(access, refresh); android.util.Log.i("Gadget", "token pair updated by the phone"); true }
-            } catch (_: Exception) { false } })
+            } catch (_: Exception) { false } },
+            saveGadget = { credentials, proofKey, tokenOnly ->
+                if (fresh) {
+                    android.util.Log.i("Gadget", "fresh test: the phone handed over a token pair (not stored)")
+                    false
+                } else try {
+                    store.saveGadget(credentials, proofKey, tokenOnly)
+                    runOnUiThread { repairPairingRequested = false; disconnect(); connect() }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            })
         val session = server.gadget!!
         gadgetAudio?.close(); gadgetTicker?.cancel()
         val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); gadgetSpeaking = on
@@ -2089,7 +2226,12 @@ class MainActivity : MuseActivity() {
             else { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } }
         gadgetAudio = audio
         session.listener = object : dev.cameronpak.muser1.gadget.GadgetSession.Listener {
-            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings(); updateTunnel() }; scope.launch { delay(1500); server.bond() }
+            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings(); updateTunnel() }
+                if (dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.shouldAutoBond(staticBleAddress, androidRpaBonding)) {
+                    scope.launch { delay(1500); server.bond() }
+                } else {
+                    android.util.Log.i("Gadget", "bluetooth: bond skipped (staticPublic=$staticBleAddress, rpaBonding=$androidRpaBonding)")
+                }
                 // The phone link is up: clear a Wi-Fi failure notice, since talking works again.
                 runOnUiThread { if (!connected) { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } } }
             override fun ready() { android.util.Log.i("Gadget", "phone session ready"); runOnUiThread { screen.refreshSettings() } }
@@ -2114,7 +2256,7 @@ class MainActivity : MuseActivity() {
             override fun playStop(keep: Boolean) { android.util.Log.i("Gadget", "reply stop keep=$keep"); audio.playStop(keep) }
             override fun playQueued() = audio.queued()
         }
-        val started = server.start()
+        val started = server.start(freshBluetooth)
         android.util.Log.i("Gadget", "link started=$started")
         if (started) phoneLink = server else { gadgetTicker?.cancel(); audio.close(); gadgetAudio = null }
     }
@@ -2127,7 +2269,11 @@ class MainActivity : MuseActivity() {
     private var lastValidatedNetwork:android.net.Network?=null
     private val connectionNetworkCallback=object:android.net.ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network:android.net.Network,caps:android.net.NetworkCapabilities) {
-            if(!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))return
+            if(!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                // The same network can lose the internet and get it back: forget it, so that its return is noticed.
+                runOnUiThread { if(network==lastValidatedNetwork)lastValidatedNetwork=null }
+                return
+            }
             runOnUiThread {
                 if(!networkWatching || foreground!==this@MainActivity || network==lastValidatedNetwork)return@runOnUiThread
                 lastValidatedNetwork=network
@@ -2292,7 +2438,12 @@ class MainActivity : MuseActivity() {
         callLink = voice
         val audio = CallAudio(48000)
         if (!audio.ready) { audio.close(); voice.close(); callLink = null; return "audio_unavailable" }
-        val sink = VideoSink(surface); val decoder = OpusDecoder(); val encoder = OpusEncoder()
+        val decoder = OpusDecoder(); val encoder = OpusEncoder()
+        val sink = try { VideoSink(surface) } catch (error: Exception) {
+            android.util.Log.w("MuseR1", "video call: no picture decoder", error)
+            encoder.close(); decoder.close(); audio.close(); voice.close(); callLink = null
+            return "no_decoder"
+        }
         val begun = System.currentTimeMillis()
         // Shared between the media thread and the microphone thread.
         val audibleUntil = java.util.concurrent.atomic.AtomicLong(0); val active = java.util.concurrent.atomic.AtomicLong(begun)
@@ -2347,7 +2498,7 @@ class MainActivity : MuseActivity() {
         disconnect()
         store.forgetDevice()
         activeTurn = null; history.clear(); historyStore.save(history)
-        screen.forgetNote(); SpaceStore(this).clear(); found()
+        screen.forgetNote(); CardStore(this).clear(); forgetSpaces(); found()
         getSharedPreferences("note_parts", MODE_PRIVATE).edit().clear().apply()
         // Whoever pairs the device next decides about their own position.
         getSharedPreferences("gadget_ui", MODE_PRIVATE).edit().remove("share_location").apply()
@@ -2442,7 +2593,8 @@ class MainActivity : MuseActivity() {
                 // Check now, then every few minutes while connected, so a changed avatar shows up by itself.
                 avatarSyncJob?.cancel()
                 scope.launch(Dispatchers.IO) { UpdateCheck.run(applicationContext)?.let { version -> runOnUiThread { screen.flashPill("Update $version is out. See Settings", 8000) } } }
-                avatarSyncJob = scope.launch(Dispatchers.IO) {
+                // The phone's tunnel does not reach the service that holds the avatar.
+                if (!current.viaTunnel) avatarSyncJob = scope.launch(Dispatchers.IO) {
                     while (isActive && connection === current) {
                         AvatarSync.sync(applicationContext, current) { runOnUiThread { screen.refreshAvatar() } }
                         delay(AVATAR_CHECK_MS)
@@ -2510,8 +2662,11 @@ class MainActivity : MuseActivity() {
         if (inCall) return false          // the call has the microphone
         screen.pauseNote()                // and a note gives it up
         // Wi-Fi to Muse comes first: it carries cards, pictures and text. The phone link takes over when it is down.
-        // Voice over the phone link is quicker than a recording sent through the tunnel, so a turn still goes that way.
-        if (gadgetReady && (!connected || connection?.viaTunnel == true) && !recording) {
+        // A turn the phone app runs is quicker than a recording sent through the tunnel, but its reply has no voice:
+        // Muse makes speech only for turns that ask for it (voiceReplies). So it goes that way when no voice is
+        // wanted, or when there is no tunnel.
+        val tunnelled = connected && connection?.viaTunnel == true
+        if (gadgetReady && (!connected || tunnelled && (!museVoice || quietMode)) && !recording) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
             stopReplySpeech(); gadgetTalking = true; gadgetTurnAt = android.os.SystemClock.elapsedRealtime()
             android.util.Log.i("Gadget", "talk down"); stayAwake(); phoneLink?.gadget?.talkDown(); updateStatus("LISTENING"); return true
@@ -2853,7 +3008,7 @@ class MainActivity : MuseActivity() {
         } else if (!leftForCamera) { disconnect(); scope.coroutineContext.cancelChildren() }
         super.onStop()
     }
-    override fun onDestroy() { stopPhoneLink(); sleepLock?.takeIf { it.isHeld }?.release(); settingsDialog?.dismiss();clockDialog?.dismiss();speech.close(); scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(bluetoothState) }; stopPhoneLink(); sleepLock?.takeIf { it.isHeld }?.release(); settingsDialog?.dismiss();clockDialog?.dismiss();speech.close(); scope.cancel(); super.onDestroy() }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         clockPanel?.permissionResult(code,results)

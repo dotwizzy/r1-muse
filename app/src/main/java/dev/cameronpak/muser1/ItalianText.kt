@@ -28,7 +28,7 @@ internal object ItalianText {
         "This device runs (.+)\\. To update, connect it .+" to "Questo dispositivo ha la {1}. Per aggiornarlo, collegalo al computer via USB ed esegui scripts/install.sh nella cartella r1-muse. Abbinamento e impostazioni restano.",
         "I am about to send a voice note from my Rabbit r1\\. Number of recordings: (\\d+)\\. .+" to
             "Sto per mandarti una nota vocale dal mio Rabbit r1. Numero di registrazioni: {1}. Finché non ti scrivo che è completa, non farci niente e rispondi a ognuna soltanto: OK",
-        "Note: part (\\d+) of (\\d+)" to "Nota: parte {1} di {2}", "Space updated: (.+)" to "Spazio aggiornato: {1}",
+        "Note: part (\\d+) of (\\d+)" to "Nota: parte {1} di {2}", "Card updated: (.+)" to "Scheda aggiornata: {1}",
         "(\\d+)% rain" to "pioggia {1}%", "GAMES (\\d+) - (\\d+)" to "GIOCHI {1} - {2}",
         "1 kinds" to "1 tipo", "(\\d+) kinds" to "{1} tipi",
         "(Circle|Squircle|Rounded|Square), cut (\\d+)%" to "{1}, taglio {2}%",
@@ -38,6 +38,7 @@ internal object ItalianText {
         "In Muse on your phone, add a gadget\\.\n\nChoose (.+), then confirm here\\." to "In Muse sul telefono, aggiungi un gadget.\n\nScegli {1}, poi conferma qui.",
         "In Muse on your phone, add a gadget\\.\n\nChoose (.+)\\.\n\nThis r1 uses its current Wi-Fi connection\\." to "In Muse sul telefono, aggiungi un gadget.\n\nScegli {1}.\n\nQuesto r1 usa il Wi-Fi a cui è già collegato.",
         "Phone link is on\\.\n\nIn Muse on your phone, add a gadget and choose (.+)\\.\n\nThen confirm here, and accept the Bluetooth pairing on both\\." to "Il collegamento al telefono è attivo.\n\nIn Muse sul telefono, aggiungi un gadget e scegli {1}.\n\nPoi conferma qui e accetta l'abbinamento Bluetooth su entrambi.",
+        "Phone link is on\\.\n\nIn Muse on your phone, add a gadget and choose (.+)\\.\n\nThen confirm here\\." to "Il collegamento al telefono è attivo.\n\nIn Muse sul telefono, aggiungi un gadget e scegli {1}.\n\nPoi conferma qui.",
     ).map { (pattern, italian) -> Regex(pattern) to italian }
 
     private val exact = mapOf(
@@ -52,9 +53,15 @@ internal object ItalianText {
         "Unsent notes" to "Note da inviare", "None" to "Nessuna",
         "Nothing is waiting. Notes recorded without a connection are kept here until they can be sent." to "Niente in attesa. Le note registrate senza connessione restano qui finché non si possono inviare.",
         "These notes go to Muse as soon as it is connected. Deleting them cannot be undone." to "Queste note vanno a Muse appena c'è connessione. Se le elimini non si recuperano.",
-        // Spaces, history, finding the device
-        "Spaces" to "Spazi", "Remove?" to "Rimuovere?", "No spaces yet" to "Nessuno spazio",
-        "Nothing here yet. Ask Muse for a space on your Rabbit, such as a daily quote or the weather." to "Ancora niente. Chiedi a Muse uno spazio sul tuo Rabbit, per esempio una citazione al giorno o il meteo.",
+        // Cards, Spaces, history, finding the device
+        "Spaces" to "Spazi", "Remove?" to "Rimuovere?", "Cards" to "Schede", "No cards yet" to "Nessuna scheda",
+        "No Spaces yet" to "Nessuno spazio", "Built by Muse · hold to remove" to "Creati da Muse · tieni premuto per rimuovere", "Ask Muse to build one" to "Chiedi a Muse di crearne uno",
+        "Opening…" to "Apro…", "Could not load the Space" to "Spazio non caricato", "Space" to "Spazio",
+        // Bluetooth pairing of the phone link
+        "Android RPA bonding" to "Abbinamento Android (RPA)", "Not needed (static BLE address)" to "Non serve (indirizzo BLE fisso)",
+        "On (for Android phones)" to "Attivo (per Android)", "Off (for iPhone)" to "Spento (per iPhone)",
+        "On. Waiting (static BLE address)" to "Attivo. In attesa (indirizzo BLE fisso)", "Static BLE address active" to "Indirizzo BLE fisso attivo",
+        "Nothing here yet. Ask Muse for a card on your Rabbit, such as a daily quote or the weather." to "Ancora niente. Chiedi a Muse una scheda sul tuo Rabbit, per esempio una citazione al giorno o il meteo.",
         "History" to "Cronologia", "Loading…" to "Carico…", "No messages yet" to "Ancora nessun messaggio",
         "Could not load the history" to "Cronologia non caricata", "Here I am!" to "Eccomi!", "Found it" to "Trovato",
         // Settings as on the Charm

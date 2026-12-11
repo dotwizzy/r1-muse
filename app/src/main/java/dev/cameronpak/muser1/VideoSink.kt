@@ -15,8 +15,11 @@ internal class VideoSink(surface: Surface) {
 
     init {
         // The real size comes from the stream's own parameter sets; this is only a starting point.
-        codec.configure(MediaFormat.createVideoFormat("video/avc", 640, 640), surface, null, 0)
-        codec.start()
+        // The surface can be gone already, when the call is left as it starts: the caller then gets the error, not a leaked decoder.
+        try {
+            codec.configure(MediaFormat.createVideoFormat("video/avc", 640, 640), surface, null, 0)
+            codec.start()
+        } catch (error: Exception) { codec.release(); throw error }
     }
 
     /** One access unit in Annex-B form. A unit that cannot be queued is dropped, never waited for. */

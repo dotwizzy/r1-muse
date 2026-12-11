@@ -26,20 +26,20 @@ internal object CharmCommands {
             optional = fields(
                 "seconds" to field("integer", "How long to ring, 5 to 120. Default 60. 0 stops the ringing and takes the message away."),
                 "message" to field("string", "Up to 120 characters to show whoever finds it, e.g. a phone number the owner gave for this. It stays on the screen, also after a restart, until Found it is tapped."))),
-        "space.set" to command("Put a card in Spaces on this device, the owner's small dashboard, or update it. Use it when they ask for a space or for something to keep an eye on: a daily quote, share prices, a countdown, the next train. Call it again with the same id whenever the facts change; if they should stay fresh, schedule that for yourself.",
+        "card.set" to command("Put a card on this device's dashboard, where it stays, or update it. Use it when the owner asks for a card or for something to keep an eye on: a daily quote, share prices, a countdown, the next train. Call it again with the same id whenever the facts change; if they should stay fresh, schedule that for yourself.",
             required = fields("title" to field("string", "Up to 40 characters.")),
             optional = fields(
                 "id" to field("string", "A short stable name, e.g. daily-quote. The title is used if it is missing."),
                 "value" to field("string", "The one large figure or phrase, up to 24 characters, e.g. 18° or +2.4%."),
                 "body" to field("string", "Up to 400 characters, lines separated by line breaks. value or body is needed."),
                 "show" to field("boolean", "True to open the card on the screen now."))),
-        "space.list" to command("List the cards in Spaces on this device with their ids, texts and the time each was last updated."),
-        "space.remove" to command("Remove one card from Spaces on this device.", required = fields("id" to field("string", "The card's id, from space.list."))),
+        "card.list" to command("List the cards on this device's dashboard with their ids, texts and the time each was last updated."),
+        "card.remove" to command("Remove one card from this device's dashboard.", required = fields("id" to field("string", "The card's id, from card.list."))),
     )
     const val GUIDE = """
 Voice notes: notes.open shows the recorder for meetings and long thoughts, up to three hours. The owner starts it with a tap. A long note arrives as several voice messages numbered "part 2 of 5": wait for the last one, then save the whole as one note.
 
-Spaces: the owner's dashboard of small cards, opened with a swipe to the left. Write and refresh cards with space.set, see them with space.list, remove them with space.remove.
+Cards: the owner's dashboard of small text cards, opened with a swipe to the left. They are not Spaces: when the owner asks for a Space, a game or an app, build a real Space, which this device opens and runs. Write and refresh cards with card.set, see them with card.list, remove them with card.remove.
 
 Settings: device.settings reads and changes volume, silent mode, brightness, text size, colour correction, screen timeout and what a double press does. Change them when asked instead of explaining where the setting is.
 

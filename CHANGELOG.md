@@ -3,11 +3,48 @@
 ## Unreleased
 
 - Voice notes last up to three hours, pause and resume, and survive the app closing.
-- Spaces: cards Muse writes and keeps up to date on the R1. Swipe left on the avatar.
+- Dashboard: cards Muse writes and keeps up to date on the R1. Swipe left on the avatar.
 - History of the conversation from all Muse devices. Swipe down from the top.
 - Muse can change the R1's settings, open the note recorder, make a lost R1 ring and, if allowed, read its position.
 - Settings: brightness, text size, colour correction, screen reader, what a double press does.
 - The avatar does more: it plays by itself when left alone, gets its cape when a long task is done, and stretches only after ten minutes of sleep.
+- A live call that loses its picture surface no longer closes the app.
+- Support for haretic (LineageOS 24): see [haretic](docs/haretic.md).
+- The wheel scrolls the history, the settings and the dashboard too.
+- Phone link: it starts again by itself after Bluetooth is switched off and on.
+- Phone link: it no longer drops the phone's new connection right after Bluetooth comes on.
+- Phone link: on a Wi-Fi without internet, the R1 uses the phone.
+- Phone link: with Muse's voice on, a question goes to Muse as a recording, so that the reply can be spoken.
+
+## 1.5 (2026-12-10)
+
+### Spaces
+
+A Space is a small app that Muse builds on request: a game, a toy, a quiz.
+
+- When Muse finishes building a Space, the conversation shows its card: preview picture, name and an **Open** link.
+- **Open** runs the Space full screen on the R1, with touch and sound. The round button closes it.
+- New tray button, **Spaces**: the list of Spaces the R1 knows. Tap a row to open it. Hold a row, then tap it, to remove it from the list.
+- The list fills from new Space cards and from the recent conversation, so a Space built in the Muse app or on the web appears too.
+- The R1 keeps a copy of each Space it has opened. A kept Space opens without a connection to Muse.
+- Each Space has its own storage on the R1 for what it saves, such as a best score.
+- A Space runs from the R1's copy of its files, outside the Muse app. Parts of a Space that call Muse's servers do not work.
+- Removing a Space from the list does not delete it from Muse.
+
+## 1.3.5 (2026-12-10)
+
+### Phone Link (Experimental)
+
+- iPhone support, contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). The R1 needs a fixed Bluetooth address: see [Persistent Public BLE Address](docs/ble-public-address.md). On such an R1 the phone link skips the Bluetooth pairing, which an iPhone cannot keep.
+- The guide comes with a script that patches the R1's system image and a Magisk module. Either one sets the fixed address.
+- New setting, **Settings > Agent > Android RPA bonding**. On by default. It is the Bluetooth pairing an Android phone needs on an R1 whose address changes. On an R1 with a fixed address it is not used.
+- An Android phone on an unchanged R1 sets up and reconnects as in 1.3.
+
+| Platform | Status |
+|---|---|
+| Muse app on Android | Experimental. Tested on one device, a Samsung Galaxy Z Fold 8. |
+| Muse app on iOS | Experimental. Tested on an iPhone 16 Pro, with a fixed Bluetooth address on the R1. |
+| Muse app on iPadOS | Setup does not complete yet: it stops at the confirmation on the R1. |
 
 ## 1.3 (2026-12-09)
 
