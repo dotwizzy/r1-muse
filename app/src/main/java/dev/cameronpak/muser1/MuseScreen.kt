@@ -1660,7 +1660,9 @@ internal class MuseScreen(
         // The sync may have just measured a new clip's backdrop.
         context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).getBoolean("pale_backdrop", paleBackdrop).let { if (it != paleBackdrop) { paleBackdrop = it; shapeVideo() } }
         avatar.setStill(AvatarSync.still(context))
-        val idle = AvatarSync.clip(context, "idle")
+        // Muse's idle clip can be a close-up that ends at the waist. The clip for calls shows all of the avatar.
+        avatarVideo.asMade = wholeBody
+        val idle = (if (wholeBody) AvatarSync.clip(context, "call_idle") else null) ?: AvatarSync.clip(context, "idle")
         val busy = avatarPhase == Phase.THINKING || (working && avatarPhase != Phase.LISTENING && avatarPhase != Phase.SPEAKING)
         val atWork = AvatarSync.clip(context, "working")
         // Muse says what kind of work it is. For many avatars some of these clips are the very same file as the plain one.
@@ -1756,6 +1758,9 @@ internal class MuseScreen(
         return super.dispatchTouchEvent(event)
     }
 
+    private val zoom get() = context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_zoom", 100).coerceIn(0, 100) / 100f
+    /** Avatar size, Whole avatar: head to feet, if this Muse has a clip that shows it so. */
+    private val wholeBody get() = simple && !paleBackdrop && zoom == 0f && AvatarSync.clip(context, "call_idle") != null
     /** Size and top of the avatar's square box for the current page, text and conversation state. */
     private fun avatarBox(w: Float, h: Float): IntArray {
         val small = min(w * .32f, h * .25f)
@@ -1768,9 +1773,9 @@ internal class MuseScreen(
         // Standby: the square clip fills the screen's height, top to bottom; its empty sides run off the edges.
         // The working clip is a wide scene (Muse at a laptop), so it is shown whole instead of cropped at the sides.
         // Settings, Avatar size: 100 fills the height (the sides run off), 0 fits the width (the whole clip shows).
-        val zoom = context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_zoom", 100).coerceIn(0, 100) / 100f
-        val full = if (working) min(w, h) else min(w, h) + (maxOf(w, h) - min(w, h)) * zoom
-        val fullTop = (h - full) / 2
+        val full = if (working) min(w, h) else if (wholeBody) maxOf(w, h) * .84f else min(w, h) + (maxOf(w, h) - min(w, h)) * zoom
+        // A clip that is smaller than the screen stands on its bottom edge: the idle clip ends there, at the waist or the feet.
+        val fullTop = if (working || wholeBody || paleBackdrop) (h - full) / 2 else h - full
         val down = min(w, h) * .80f                // moved down under the text
         val downTop = h - down - dp(2)
         val base = full + (down - full) * push
@@ -1783,7 +1788,7 @@ internal class MuseScreen(
     private fun videoSide(size: Int, screenWidth: Int): Int = when {
         !simple -> (size * AVATAR_VIDEO_FILL).toInt()
         // The circle keeps its size on screen; a tighter cut makes the clip behind it larger.
-        paleBackdrop -> (min(size * AVATAR_VIDEO_FILL, screenWidth * .94f) / (1f - cut)).toInt()
+        paleBackdrop -> (min(size * AVATAR_VIDEO_FILL, screenWidth * .94f * (.64f + .36f * zoom)) / (1f - cut)).toInt()
         else -> size
     }
 

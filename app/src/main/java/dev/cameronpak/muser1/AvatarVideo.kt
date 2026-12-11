@@ -48,8 +48,29 @@ internal class AvatarVideo(context: Context) : View(context) {
     }
 
     /** A clip file as it is now: the same path with a newer file is a refreshed avatar. */
-    private data class Key(val path: String, val stamp: Long)
-    private fun key(file: File) = Key(file.path, file.lastModified())
+    private data class Key(val path: String, val stamp: Long, val asMade: Boolean)
+    private fun key(file: File) = Key(file.path, file.lastModified(), asMade)
+    /** Show each clip as Muse made it, the whole avatar in it, instead of as close as in the idle clip. Set it before [play]. */
+    var asMade = false
+    /** An upright clip is shown whole, in the middle of this square view. */
+    private fun place(picture: Bitmap, w: Int, h: Int, into: Rect) {
+        val wide = minOf(w, h * picture.width / picture.height); val high = minOf(h, w * picture.height / picture.width)
+        into.set((w - wide) / 2, (h - high) / 2, (w + wide) / 2, (h + high) / 2)
+    }
+
+    private val edge = Paint()
+    private var edgeFor = Rect()
+    /** In an upright clip the arms can reach its sides, inside the screen here: they fade out instead of ending in a straight cut. */
+    private fun softenSides(canvas: Canvas) {
+        val soft = box.width() * .09f
+        if (edgeFor != box) {
+            edgeFor = Rect(box)
+            val black = android.graphics.Color.BLACK; val clear = android.graphics.Color.TRANSPARENT; val part = soft / box.width()
+            edge.shader = android.graphics.LinearGradient(box.left.toFloat(), 0f, box.right.toFloat(), 0f, intArrayOf(black, clear, clear, black),
+                floatArrayOf(0f, part, 1f - part, 1f), android.graphics.Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(box.left - 1f, box.top.toFloat(), box.right + 1f, box.bottom.toFloat(), edge)
+    }
 
     private val reader = Executors.newSingleThreadExecutor()
     /** Clips read so far, the one used longest ago first. */
@@ -119,7 +140,7 @@ internal class AvatarVideo(context: Context) : View(context) {
         if (key in failed || !reading.add(key)) return
         reader.execute {
             val began = SystemClock.uptimeMillis()
-            val result = try { AvatarClip.read(File(key.path)) } catch (error: Exception) { Log.w("MuseR1", "avatar: cannot read ${File(key.path).name}", error); null }
+            val result = try { AvatarClip.read(File(key.path), key.asMade, TALLEST) } catch (error: Exception) { Log.w("MuseR1", "avatar: cannot read ${File(key.path).name}", error); null }
                 catch (error: OutOfMemoryError) { Log.w("MuseR1", "avatar: no memory for ${File(key.path).name}"); null }
             result?.let { Log.i("MuseR1", "avatar: read ${File(key.path).name}, ${it.pictures.size} pictures, ${it.bytes / 1_000_000} MB, ${SystemClock.uptimeMillis() - began} ms") }
             post {
@@ -149,17 +170,18 @@ internal class AvatarVideo(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         if (once != null && shown == once && now - startedAt >= clip.timing.durationMs) {
             post { if (once != null && shown == once) { finishOnce(); update() } }
-            showing?.let { box.set(0, 0, width, height); canvas.drawBitmap(it, null, box, solid) }
+            showing?.let { place(it, width, height, box); canvas.drawBitmap(it, null, box, solid) }
             return
         }
         val shot = clip.timing.shot((now - startedAt) % clip.timing.durationMs)
         val picture = clip.pictures[shot.picture]
-        box.set(0, 0, width, height)
+        place(picture, width, height, box)
         canvas.drawBitmap(picture, null, box, solid)
         if (shot.mix > 0f) { over.alpha = (shot.mix * 255).toInt(); canvas.drawBitmap(clip.pictures[shot.next], null, box, over) }
         showing = if (shot.mix > .5f) clip.pictures[shot.next] else picture
         val change = (now - startedAt) / CHANGE_MS
-        leaving?.let { if (change >= 1f) leaving = null else { over.alpha = ((1f - change) * 255).toInt(); canvas.drawBitmap(it, null, box, over) } }
+        leaving?.let { if (change >= 1f) leaving = null else { over.alpha = ((1f - change) * 255).toInt(); place(it, width, height, box); canvas.drawBitmap(it, null, box, over) } }
+        if (picture.width < picture.height) { place(picture, width, height, box); softenSides(canvas) }
         // Between movements nothing changes on screen, so nothing is drawn.
         when {
             leaving != null -> postInvalidateOnAnimation()
@@ -177,10 +199,12 @@ internal class AvatarVideo(context: Context) : View(context) {
     val isAvailable get() = showing != null
     /** A small copy of the picture now on screen. */
     fun getBitmap(width: Int, height: Int): Bitmap? = showing?.let { picture ->
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(picture, null, Rect(0, 0, width, height), solid) } }
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(picture, null, Rect().also { r -> place(picture, width, height, r) }, solid) } }
 
     private companion object {
         const val CHANGE_MS = 180f
+        /** As high as most of Muse's clips. The one for calls is 768, and would take 270 MB. */
+        const val TALLEST = 480
         /** Room for the idle, working and waking clips. The r1 has 4 GB and this app is its home screen. */
         const val KEEP_BYTES = 220_000_000L
     }

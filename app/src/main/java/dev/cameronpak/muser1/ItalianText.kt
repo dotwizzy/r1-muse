@@ -165,7 +165,7 @@ internal object ItalianText {
         "Bluetooth LE peripheral mode is unavailable" to "Modalità periferica Bluetooth LE non disponibile",
         // Settings list
         "Settings" to "Impostazioni", "Appearance" to "Aspetto", "Agent" to "Agente", "Security" to "Sicurezza", "More" to "Altro",
-        "Do not disturb" to "Non disturbare", "Sound effects" to "Effetti sonori", "Android quick settings" to "Impostazioni rapide Android",
+        "Not used on black" to "Non serve sul nero", "Do not disturb" to "Non disturbare", "Sound effects" to "Effetti sonori", "Android quick settings" to "Impostazioni rapide Android",
         "Sound" to "Suono", "Wi-Fi and system" to "Wi-Fi e sistema", "Theme" to "Tema", "Muse's colour" to "Colore di Muse",
         "Turn when upside down" to "Ruota se capovolto", "Avatar shape" to "Forma avatar", "Avatar size" to "Dimensione avatar", "Circle" to "Cerchio", "Squircle" to "Cerchio squadrato",
         "Rounded" to "Arrotondato", "Square" to "Quadrato", "Full height" to "Tutta altezza", "Large" to "Grande", "Medium" to "Media",

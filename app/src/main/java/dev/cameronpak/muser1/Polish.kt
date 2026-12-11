@@ -134,8 +134,8 @@ internal class CutPicker(context: Context, private var shape: Int, private var v
         val top = dp(66f); val bottom = chipY - dp(34f)
         val diameter = min(width * .8f, bottom - top); val cx = width / 2f; val cy = (top + bottom) / 2
         circle.rewind(); circle.addRoundRect(cx - diameter / 2, cy - diameter / 2, cx + diameter / 2, cy + diameter / 2, diameter * shape / 100f, diameter * shape / 100f, android.graphics.Path.Direction.CW)
-        c.save(); c.clipPath(circle)
-        val side = diameter / (1f - value / 100f)
+        c.save(); if (pale) c.clipPath(circle) // on black nothing is cut, so the page does not show it cut either
+        val side = if (pale) diameter / (1f - value / 100f) else diameter
         if (frame != null) c.drawBitmap(frame, null, RectF(cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2), p)
         else { p.color = Color.rgb(232, 236, 244); c.drawRect(cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2, p) }
         c.restore()

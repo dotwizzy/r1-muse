@@ -120,7 +120,8 @@ internal class AvatarClip private constructor(val pictures: List<Bitmap>, val ti
             return Bitmap.createBitmap(frame, (frame.width * part.left).toInt(), (frame.height * part.top).toInt(), size, size).also { if (it !== frame) frame.recycle() }
         }
         /** Takes a second or two, so never on the main thread. Throws when the file cannot be read. */
-        fun read(file: File): AvatarClip {
+        /** `asMade`: the whole picture, not moved closer to match the idle clip. `height`: pictures taller than this are made smaller, to save memory. */
+        fun read(file: File, asMade: Boolean = false, height: Int = Int.MAX_VALUE): AvatarClip {
             val source = MediaMetadataRetriever()
             try {
                 source.setDataSource(file.path)
@@ -129,13 +130,14 @@ internal class AvatarClip private constructor(val pictures: List<Bitmap>, val ti
                 val duration = number(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 require(frames in 1..600 && duration > 0) { "unexpected clip: $frames frames, $duration ms" }
                 val wanted = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
-                val part = closeUp(file, wanted)
+                val part = if (asMade) null else closeUp(file, wanted)
+                fun fit(frame: Bitmap) = if (frame.height <= height) frame else Bitmap.createScaledBitmap(frame, frame.width * height / frame.height, height, true).also { frame.recycle() }
                 if (part != null) android.util.Log.i("MuseR1", "avatar: ${file.name} shown from %.2f, %.2f, size %.2f".format(java.util.Locale.ROOT, part.left, part.top, part.size))
                 val kept = ArrayList<Int>(); val pictures = ArrayList<Bitmap>(); var last: IntArray? = null
                 // A few at a time: all of a clip's frames at once would take over 100 MB before the repeats are dropped.
                 for (start in 0 until frames step STEP) source.getFramesAtIndex(start, minOf(STEP, frames - start), wanted).forEachIndexed { i, frame ->
                     val look = sample(frame)
-                    if (last?.let { differs(it, look) } != false) { kept += start + i; pictures += if (part != null) cut(frame, part) else frame; last = look } else frame.recycle()
+                    if (last?.let { differs(it, look) } != false) { kept += start + i; pictures += if (part != null) cut(frame, part) else fit(frame); last = look } else frame.recycle()
                 }
                 return AvatarClip(pictures, ClipTiming(kept, frames, duration.toFloat() / frames))
             } finally { source.release() }
