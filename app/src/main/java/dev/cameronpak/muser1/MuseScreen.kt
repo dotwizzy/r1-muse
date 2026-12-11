@@ -36,7 +36,12 @@ internal class MuseScreen(
     fun setCharging(value:Boolean){avatar.charging=value;avatar.invalidate();keepScreenOn=simple}
     /** Local addition: the plain gadget look. Touching the avatar pets it; the side button talks. */
     var simple = false
-        set(value) { field = value; shapeVideo(); keepScreenOn = value; styleConversation(); requestLayout() }
+        set(value) {
+            field = value; shapeVideo(); keepScreenOn = value; styleConversation(); requestLayout()
+            // haretic rings whatever is selected after a key or the wheel. Around an avatar that fills the screen the
+            // ring shows once it stands back under the padlock, and there is nothing to select here.
+            avatar.focusable = if (value) View.NOT_FOCUSABLE else View.FOCUSABLE
+        }
     /** The avatar's clip has a pale backdrop of its own (no dark copy on offer): shown in a circle, not as a box. */
     var paleBackdrop = context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).getBoolean("pale_backdrop", false)
     /** The owner's choice on the settings page: how much of a pale clip's side the circle leaves out, as a fraction. */
@@ -986,7 +991,9 @@ internal class MuseScreen(
     }
 
     internal fun scrollConversation(direction: Int, move: Boolean): Boolean {
-        val front = frontList() ?: return false
+        if (locked) return true // Under the padlock the wheel does nothing, like touches.
+        // Over the avatar alone the wheel has nothing to move, so it must not go looking for something to select.
+        val front = frontList() ?: return simple && page == 0 && overlay == null && (tray.parent == null || tray.visibility != View.VISIBLE)
         if (front !== scroll) {
             if (move) front.smoothScrollBy(0, direction * dp(64))
             return true // As below: both edges of the key, and at the ends of the list too.

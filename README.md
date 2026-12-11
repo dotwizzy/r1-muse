@@ -28,7 +28,7 @@ Not affiliated with Meta or Rabbit.
 | Area | Change |
 |---|---|
 | Avatar | Clips play from memory, evenly paced and faded, so the avatar no longer freezes between two clips. It keeps the same size from clip to clip. It plays by itself when left alone and uses more of its clips. |
-| Wheel | Scrolls the history, the settings and the dashboard too, not only the conversation. |
+| Wheel | Scrolls the history, the settings and the dashboard too, not only the conversation. Does nothing while the screen is locked. |
 | Phone link: voice | With Muse's voice on, a side-button question goes to Muse as a recording, so that the reply can be spoken. The original sends it through the phone app, which is faster, but the reply has no Muse voice. |
 | Phone link: Bluetooth | Starts again by itself after Bluetooth is switched off and on, and keeps the phone's new connection. |
 | Phone link: Wi-Fi without internet | The R1 uses the phone, for example before a hotel's sign-in page. |

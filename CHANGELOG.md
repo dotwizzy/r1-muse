@@ -14,6 +14,8 @@
 - Tasks page under **Settings > Agent > Tasks**: Muse writes there what it is working on. A button asks it to refresh the list.
 - Settings: a shortcut to Android's mono audio switch.
 - The update notice and `scripts/install.sh` use this fork's releases instead of the original's.
+- haretic: turning the wheel no longer leaves an orange ring around the avatar, seen on the locked screen.
+- The wheel does nothing while the screen is locked. Holding the side button and turning it still changes the volume.
 - Support for haretic (LineageOS 24): see [haretic](docs/haretic.md).
 - The wheel scrolls the history, the settings and the dashboard too.
 - Phone link: it starts again by itself after Bluetooth is switched off and on.

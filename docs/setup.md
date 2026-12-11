@@ -71,6 +71,7 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Double press side button | Starts a live call with Muse (experimental), or opens the camera: **Settings > Device > Double press**. |
 | Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
+| Turn the wheel while the padlock shows | Nothing. Press the side button to unlock first. |
 | Tap or stroke the avatar | The avatar reacts. |
 | Swipe left on the avatar | Opens the cards Muse keeps for you. |
 | Swipe down from the top | Opens the history: the latest messages with Muse from all your devices. |
