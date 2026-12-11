@@ -34,12 +34,16 @@ internal object CharmCommands {
                 "body" to field("string", "Up to 400 characters, lines separated by line breaks. value or body is needed."),
                 "show" to field("boolean", "True to open the card on the screen now."))),
         "card.list" to command("List the cards on this device's dashboard with their ids, texts and the time each was last updated."),
+        "tasks.set" to command("Write the list on this device's Tasks page: what you are working on, what waits for the owner, what is scheduled and what you finished lately. It replaces the whole list, so send every task. Use it when the owner asks to see or refresh their tasks on the Rabbit, and afterwards whenever one starts, needs them or ends.",
+            required = fields("tasks" to field("string", "One task to a line, at most 20, as: state | title | detail. state is running, waiting (for the owner), scheduled or done; title up to 80 characters; detail, optional, up to 160, e.g. when it runs next. An empty string if there are none."))),
         "card.remove" to command("Remove one card from this device's dashboard.", required = fields("id" to field("string", "The card's id, from card.list."))),
     )
     const val GUIDE = """
 Voice notes: notes.open shows the recorder for meetings and long thoughts, up to three hours. The owner starts it with a tap. A long note arrives as several voice messages numbered "part 2 of 5": wait for the last one, then save the whole as one note.
 
 Cards: the owner's dashboard of small text cards, opened with a swipe to the left. They are not Spaces: when the owner asks for a Space, a game or an app, build a real Space, which this device opens and runs. Write and refresh cards with card.set, see them with card.list, remove them with card.remove.
+
+Tasks: tasks.set writes the whole list on the Tasks page. List only real tasks of yours, never invented ones.
 
 Settings: device.settings reads and changes volume, silent mode, brightness, text size, colour correction, screen timeout and what a double press does. Change them when asked instead of explaining where the setting is.
 

@@ -17,10 +17,11 @@ Not affiliated with Meta or Rabbit.
 | Long voice notes | A note lasts up to three hours, can be paused, and survives the app closing. Without a connection it waits and goes out later. A chime sounds before recording. |
 | Dashboard | Cards Muse writes and keeps up to date. Swipe left on the avatar. |
 | History | The latest messages with Muse from all your devices. Swipe down from the top. |
+| Tasks | What Muse is working on, what waits for you and what is scheduled. Muse writes the list when asked, under **Settings > Agent > Tasks**. |
 | Settings by voice | Muse changes volume, brightness, text size, colour correction, screen timeout and the double press when asked. |
 | Find the R1 | Ask Muse from the phone: the R1 rings at full volume and shows a message. |
 | Location | Muse can read the R1's position. Off until you allow it. |
-| New settings | Brightness, text size, colour correction, screen reader, what a double press does (live call or camera), and whether the screen turns over when the R1 is upside down. |
+| New settings | Brightness, text size, colour correction, screen reader, mono audio, what a double press does (live call or camera), and whether the screen turns over when the R1 is upside down. |
 
 ### Improvements and Fixes
 
@@ -32,6 +33,7 @@ Not affiliated with Meta or Rabbit.
 | Phone link: Bluetooth | Starts again by itself after Bluetooth is switched off and on, and keeps the phone's new connection. |
 | Phone link: Wi-Fi without internet | The R1 uses the phone, for example before a hotel's sign-in page. |
 | Live call | The avatar stands on black instead of in a white square. A call that loses its picture surface no longer closes the app. |
+| Update notice | Looks at this fork's releases. The original's lack these changes and cannot be installed over this app. |
 | Clock | The tray clock follows the device's 12-hour or 24-hour setting. |
 | Status bar | Android's bars go away at once after the swipe that opens the history. |
 
@@ -111,7 +113,7 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 
 ## Installation
 
-`scripts/install.sh` without a path installs the **original** app, not this fork. Always pass it the app you built:
+This fork has no releases yet, so build the app and pass it to the script. Without a path, the script takes this fork's newest release or, if there is none, the last local build.
 
 ```
 ./gradlew :app:assembleDebug

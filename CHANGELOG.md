@@ -11,6 +11,9 @@
 - A live call that loses its picture surface no longer closes the app.
 - Live call: the white backdrop of Muse's picture is removed. A picture that is not an avatar on white still shows in the cutout.
 - **Settings > Agent > Live call** no longer says "On a call" after the call has ended.
+- Tasks page under **Settings > Agent > Tasks**: Muse writes there what it is working on. A button asks it to refresh the list.
+- Settings: a shortcut to Android's mono audio switch.
+- The update notice and `scripts/install.sh` use this fork's releases instead of the original's.
 - Support for haretic (LineageOS 24): see [haretic](docs/haretic.md).
 - The wheel scrolls the history, the settings and the dashboard too.
 - Phone link: it starts again by itself after Bluetooth is switched off and on.

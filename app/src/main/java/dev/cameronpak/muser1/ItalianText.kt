@@ -62,6 +62,12 @@ internal object ItalianText {
         "On (for Android phones)" to "Attivo (per Android)", "Off (for iPhone)" to "Spento (per iPhone)",
         "On. Waiting (static BLE address)" to "Attivo. In attesa (indirizzo BLE fisso)", "Static BLE address active" to "Indirizzo BLE fisso attivo",
         "Nothing here yet. Ask Muse for a card on your Rabbit, such as a daily quote or the weather." to "Ancora niente. Chiedi a Muse una scheda sul tuo Rabbit, per esempio una citazione al giorno o il meteo.",
+        "Tasks" to "Attività", "Running" to "In corso", "Waiting for you" to "Aspetta te", "Scheduled" to "Programmata", "Finished" to "Finita",
+        "Ask Muse to refresh" to "Chiedi a Muse di aggiornare", "Asking Muse…" to "Chiedo a Muse…", "Muse has no tasks" to "Muse non ha attività",
+        "Muse writes what it is working on here. Tap below to ask for the list." to "Qui Muse scrive a cosa sta lavorando. Tocca qui sotto per chiedere l'elenco.",
+        "Something has changed since" to "Nel frattempo è cambiato qualcosa", "Muse is busy. Try again in a moment" to "Muse è occupata. Riprova tra poco",
+        "Mono audio" to "Audio mono",
+        "Update the Tasks page on my Rabbit with tasks.set: what you are working on, what waits for me, what is scheduled and what you finished lately." to "Aggiorna la pagina Attività del mio Rabbit con tasks.set: a cosa stai lavorando, cosa aspetta me, cosa è programmato e cosa hai finito da poco.",
         "History" to "Cronologia", "Loading…" to "Carico…", "No messages yet" to "Ancora nessun messaggio",
         "Could not load the history" to "Cronologia non caricata", "Here I am!" to "Eccomi!", "Found it" to "Trovato",
         // Settings as on the Charm

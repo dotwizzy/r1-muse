@@ -8,7 +8,7 @@
 # A local build is used only if no release can be downloaded. Set ANDROID_SERIAL when more than one device is attached.
 set -euo pipefail
 PKG=dev.cameronpak.muser1
-REPO=${REPO:-datasurfer82/r1-muse}
+REPO=${REPO:-dotwizzy/r1-muse}
 ADB=${ADB:-adb}
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }

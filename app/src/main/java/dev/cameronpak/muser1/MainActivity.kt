@@ -600,6 +600,8 @@ class MainActivity : MuseActivity() {
                     SettingsRow("Accessibility", "Colour correction", { ColourFix.chosen(this).label }) {
                         setColourFix(ColourFix.entries[(ColourFix.chosen(this).ordinal + 1) % ColourFix.entries.size]) },
                     SettingsRow("Accessibility", "Screen reader", { if (screenReader() != null) "Android's" else "Not installed" }) { openScreenReader() },
+                    // Android keeps this switch to itself. The app's own sounds, calls included, are mono already.
+                    SettingsRow("Accessibility", "Mono audio", { if (monoAudio) "On" else "Off" }) { leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     SettingsRow("Device", "Bluetooth") { openBluetooth() },
                     SettingsRow("Device", "Music controls", { if (screen.music.allowed) "On" else "Off" }) {
                         // Android only lets an app see what is playing once the owner switches this on.
@@ -610,6 +612,7 @@ class MainActivity : MuseActivity() {
                     SettingsRow("Agent", "Muse's own voice", { if (museVoice) "On" else "Off" }) {
                         ui.edit().putBoolean("muse_voice", !museVoice).apply(); connection?.voiceReplies = museVoice },
                     SettingsRow("Agent", "Cards", { CardStore(this).all().size.toString() }) { openCards() },
+                    SettingsRow("Agent", "Tasks", { TaskStore(this).all().count { it.state != MuseTask.State.DONE }.let { if (it == 0) "None" else "$it" } }) { openTasks() },
                     SettingsRow("Agent", "History") { openHistory() },
                     SettingsRow("Agent", "Unsent notes", { unsentNotes().size.let { if (it == 0) "None" else "$it" } }) { showUnsentNotes() },
                     SettingsRow("Agent", "Ignored from Muse", { unhandled.all.size.let { if (it == 0) "Nothing" else "$it kinds" } }) {
@@ -645,7 +648,7 @@ class MainActivity : MuseActivity() {
                         val newer = UpdateCheck.newer(this)
                         MuseAlertDialogBuilder(this).setTitle(if (newer == null) "Version ${BuildConfig.VERSION_NAME}" else "Version $newer is out")
                             .setMessage(if (newer == null) "This is the newest version the device knows of. It checks once a day."
-                                else "This device runs ${BuildConfig.VERSION_NAME}. To update, connect it to the computer by USB and run scripts/install.sh in the r1-muse folder, or ask your coding agent to update it. Pairing and settings are kept.")
+                                else "This device runs ${BuildConfig.VERSION_NAME}. To update, connect it to the computer by USB and install the new version with scripts/install.sh in the r1-muse folder, or ask your coding agent to update it. Pairing and settings are kept.")
                             .setPositiveButton("Close", null).show() },
                     SettingsRow("More", "Apps") { openApps() },
                     SettingsRow("More", "Show all features") { ui.edit().putBoolean("simple", false).apply(); recreate() })
@@ -653,8 +656,9 @@ class MainActivity : MuseActivity() {
             screen.onToggleSound = { quietButton.performClick() }
             screen.isSoundOn = { !quietMode }
         }
-        dev.cameronpak.muser1.transport.Unhandled.sink = { kind, name ->
+        dev.cameronpak.muser1.transport.Unhandled.sink = handler@{ kind, name ->
             val key = "$kind:$name"
+            if (key == "event:tasks.updated") { tasksState.edit().putLong("changed", System.currentTimeMillis()).apply(); return@handler }
             if (unhandled.contains(key) || unhandled.all.size < 60) unhandled.edit().putInt(key, unhandled.getInt(key, 0) + 1).apply()
         }
         setContentView(root)
@@ -1499,6 +1503,12 @@ class MainActivity : MuseActivity() {
                     } else if (!asleepLink) screen.flashPill("Card updated: ${card.title}", 4000)
                     answer(json().put("id", card.id).put("saved", true))
                 }
+                "tasks.set" -> {
+                    require(params.has("tasks") && !params.isNull("tasks")) { "tasks is required; an empty string if there are none" }
+                    val tasks = TaskStore.parse(params.optString("tasks"))
+                    TaskStore(this).replace(tasks, System.currentTimeMillis())
+                    tasksPage?.written(); answer(json().put("saved", tasks.size))
+                }
                 "card.list" -> answer(json().put("cards", org.json.JSONArray(CardStore(this).all().map {
                     json().put("id", it.id).put("title", it.title).put("value", it.value).put("body", it.body).put("updated_ms", it.updated) })))
                 "card.remove" -> {
@@ -1573,6 +1583,20 @@ class MainActivity : MuseActivity() {
         val page = CardsPage(this, AvatarSync.accentBright(this), CardStore(this)) { cardsPage = null; screen.hideOverlay() }
         page.refresh(id); cardsPage = page; screen.showOverlay(page); stayAwake()
     }
+    private var tasksPage: TasksPage? = null
+    private fun openTasks() {
+        val page = TasksPage(this, TaskStore(this), { tasksState.getLong("changed", 0) }, ::askForTasks) { tasksPage = null; screen.hideOverlay() }
+        tasksPage = page; screen.showOverlay(page); stayAwake()
+    }
+    /** Asks in the owner's own conversation, so it counts as a turn with Muse. False when it cannot be asked now. */
+    private fun askForTasks(): Boolean {
+        if (!connected || connection == null) { screen.flashPill("Not connected to Muse", 4000); return false }
+        if (sending || recording || inCall || screen.noteRunning) { screen.flashPill("Muse is busy. Try again in a moment", 4000); return false }
+        sendTypedMessage(tr("Update the Tasks page on my Rabbit with tasks.set: what you are working on, what waits for me, what is scheduled and what you finished lately."), plainConversation = true)
+        return true
+    }
+    private val tasksState get() = getSharedPreferences("muse_tasks", MODE_PRIVATE)
+    private val monoAudio get() = runCatching { Settings.System.getInt(contentResolver, "master_mono", 0) == 1 }.getOrDefault(false)
     private fun openHistory() {
         val page = ChatHistoryPage(this, AvatarSync.accentBright(this)) { screen.hideOverlay() }
         screen.showOverlay(page); stayAwake()

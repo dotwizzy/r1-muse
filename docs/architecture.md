@@ -61,6 +61,7 @@ Protocol notes:
 | `MainActivity.kt` | Owns the connection, a turn's life cycle, speech, settings, sleep and wake, test hooks. Large; also holds the older interface. |
 | `VoiceNotes.kt`, `NoteFiles.kt` | The voice-note recorder and its files. A note is written as WAV parts of under a minute and queued for sending under names that carry the part number. |
 | `Cards.kt`, `ChatHistoryPage.kt` | Pages laid over the avatar: the cards Muse keeps here, and the history of the whole conversation. Also the card shown while the device is being looked for. |
+| `TasksPage.kt` | The Tasks page and its list, which Muse writes with `tasks.set`. |
 | `ColourFix.kt`, `Chime.kt` | Colour correction of the main screen; a bell at full volume. |
 | `MuseScreen.kt` | The simple-mode screen: avatar, captions, conversation bubbles, cards in the chat, lock, tumble, music pill, overlays. |
 | `AvatarVideo.kt`, `AvatarClip.kt` | Loop the avatar clips from memory, evenly paced and faded. Show a clip with a light backdrop in a cutout. |

@@ -98,6 +98,7 @@ Muse can do these when asked. The commands are in `transport/CharmCommands.kt`.
 |---|---|
 | Louder, silent mode, brighter, larger text, colour correction, screen timeout, what a double press does | Changes the setting. All of them are in **Settings** too. |
 | A card, such as a daily quote | Adds or updates one of the cards behind the swipe to the left. |
+| Its tasks, or **Ask Muse to refresh** on the page | Writes the list under **Settings > Agent > Tasks**. Each request is a turn with Muse. |
 | Something nearby | Muse reads the R1's position. Off until you turn on **Settings > Security > Location for Muse**. |
 | Finding the R1, from the Muse phone app | The R1 rings at full volume and shows a message until someone selects **Found it**. |
 
@@ -154,6 +155,8 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 ## Known Limitations
 
 - Cards are kept on the R1 only.
+- The task list is what Muse last wrote. The R1 cannot read Muse's tasks by itself; it only learns that something changed, and the page then says so.
+- Muse's usage and credits are not shown. The gadget SDK has no call for them.
 - A lost R1 can ring and show a message. It cannot be locked or erased from a distance.
 - Colour correction covers this app's main screen, not the camera or Android's own screens.
 - Tested with one avatar. Other avatar shapes are untested in the tumble animation.
