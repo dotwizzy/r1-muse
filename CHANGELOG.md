@@ -9,6 +9,8 @@
 - Settings: brightness, text size, colour correction, screen reader, what a double press does.
 - The avatar does more: it plays by itself when left alone, gets its cape when a long task is done, and stretches only after ten minutes of sleep.
 - A live call that loses its picture surface no longer closes the app.
+- Live call: the white backdrop of Muse's picture is removed. A picture that is not an avatar on white still shows in the cutout.
+- **Settings > Agent > Live call** no longer says "On a call" after the call has ended.
 - Support for haretic (LineageOS 24): see [haretic](docs/haretic.md).
 - The wheel scrolls the history, the settings and the dashboard too.
 - Phone link: it starts again by itself after Bluetooth is switched off and on.

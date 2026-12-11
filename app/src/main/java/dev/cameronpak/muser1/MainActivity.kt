@@ -2335,6 +2335,7 @@ class MainActivity : MuseActivity() {
                         onWords = { })
                 } finally { screen.voiceLevels = null; audio.close(); voice.close(); callLink = null }
             }
+            callJob = null
             callEndedAt = android.os.SystemClock.elapsedRealtime()
             updateStatus("READY")
             android.util.Log.i("MuseR1", "voice call ended: $reason")
@@ -2388,17 +2389,23 @@ class MainActivity : MuseActivity() {
         // the window, and the window's own white, the picture's backdrop colour, fills the sides.
         val span = .70f; val centre = .51f
         val pictureHeight = (side / span).toInt(); val pictureWidth = (pictureHeight * 448f / 768f).toInt()
+        val above = dp(22)      // the cutout starts this far down; without the white, the avatar's hat may use that space
         val window = android.widget.FrameLayout(this).apply {
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) =
-                    if (shape >= .5f) outline.setOval(0, 0, v.width, v.height) else outline.setRoundRect(0, 0, v.width, v.height, v.width * shape)
+                    if (shape >= .5f) outline.setOval(0, above, side, above + side) else outline.setRoundRect(0, above, side, above + side, side * shape)
             }
-            clipToOutline = true
-            setBackgroundColor(android.graphics.Color.WHITE)
-            addView(view, android.widget.FrameLayout.LayoutParams(pictureWidth, pictureHeight).apply {
-                leftMargin = (side - pictureWidth) / 2; topMargin = (side / 2f - centre * pictureHeight).toInt()
-            })
+            setBackgroundColor(android.graphics.Color.BLACK)
         }
+        fun place() = android.widget.FrameLayout.LayoutParams(pictureWidth, pictureHeight).apply {
+            leftMargin = (side - pictureWidth) / 2; topMargin = above + (side / 2f - centre * pictureHeight).toInt()
+        }
+        // The white goes, and the avatar stands on black as on the main screen. If the picture turns out to be
+        // something else, the cutout on white comes back.
+        val backdrop = CallBackdrop(this, view) {
+            window.setBackgroundColor(android.graphics.Color.WHITE); window.clipToOutline = true
+        }
+        window.addView(view, place()); window.addView(backdrop, place())
         lateinit var callScreen: android.widget.FrameLayout
         hangUp.setOnClickListener {
             // The screen goes at once; the call's own goodbye to Muse finishes behind it.
@@ -2406,7 +2413,7 @@ class MainActivity : MuseActivity() {
         }
         callScreen = android.widget.FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK); isClickable = true
-            addView(window, android.widget.FrameLayout.LayoutParams(side, side, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(22) })
+            addView(window, android.widget.FrameLayout.LayoutParams(side, above + side + dp(36), android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
             addView(note, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
             addView(hangUp, android.widget.FrameLayout.LayoutParams(dp(120), dp(56), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(18) })
         }
@@ -2416,12 +2423,13 @@ class MainActivity : MuseActivity() {
                 val surface = android.view.Surface(texture)
                 callJob = scope.launch {
                     val reason = withContext(Dispatchers.IO) { runVideoCall(link!!, surface) }
+                    callJob = null      // over from here on, also for what the screen says about it
                     callEndedAt = android.os.SystemClock.elapsedRealtime()
                     android.util.Log.i("MuseR1", "video call ended: $reason")
                     surface.release(); screen.hideOverlay(callScreen); updateStatus("READY")
                     // No route for the picture (a network that blocks UDP): the same conversation without it, which
                     // travels on the connection Muse already has.
-                    if (reason == "no_route") { callJob = null; screen.flashPill("No picture on this network. Voice only", 5000); startCall(); return@launch }
+                    if (reason == "no_route") { screen.flashPill("No picture on this network. Voice only", 5000); startCall(); return@launch }
                     if (reason != "hung_up") screen.flashPill(when (reason) { "ended", "quiet" -> "Call ended"; "time_limit" -> "Call ended: five minute limit"; else -> "Call failed" }, 4000)
                     screen.refreshSettings()
                 }
@@ -2429,7 +2437,7 @@ class MainActivity : MuseActivity() {
             override fun onSurfaceTextureSizeChanged(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {}
             override fun onSurfaceTextureDestroyed(texture: android.graphics.SurfaceTexture): Boolean { android.util.Log.i("MuseR1", "video call: surface gone"); endCall(); return true }
             // The first picture is on screen: the line of text has done its job.
-            override fun onSurfaceTextureUpdated(texture: android.graphics.SurfaceTexture) { if (note.visibility == View.VISIBLE) note.visibility = View.GONE }
+            override fun onSurfaceTextureUpdated(texture: android.graphics.SurfaceTexture) { if (note.visibility == View.VISIBLE) note.visibility = View.GONE; backdrop.update() }
         }
         screen.showOverlay(callScreen)
     }

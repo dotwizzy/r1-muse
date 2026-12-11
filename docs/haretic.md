@@ -10,7 +10,8 @@ This page covers only what this app needs on it. Installing haretic erases the R
 | Voice, side button, wheel, volume, both cameras | Work |
 | Reconnecting after a restart | Works |
 | Phone link | Connects. Finds the phone again only with a fixed Bluetooth address, see below. Spoken replies work |
-| Live call | Not tested |
+| Live call | Works: picture and Muse's sound arrive. A spoken exchange was not tested |
+| Screen off, deep idle (forced, 6 minutes, on USB power) | Muse stays connected |
 | Battery life and long-term stability | Not measured |
 
 ## What differs from the LineageOS GSI

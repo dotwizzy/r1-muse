@@ -66,6 +66,7 @@ Protocol notes:
 | `AvatarVideo.kt`, `AvatarClip.kt` | Loop the avatar clips from memory, evenly paced and faded. Show a clip with a light backdrop in a cutout. |
 | `UiText.kt`, `ItalianText.kt` | Korean, Japanese and English sit side by side at each call; Italian is looked up by the English text. |
 | `CallAudio.kt`, `OpusCodec.kt`, `VideoSink.kt` | A live call's microphone and speaker, Opus encoder and decoder, and H.264 decoder. |
+| `CallBackdrop.kt` | Finds the white backdrop of a live call's picture and covers it with black. |
 | `UpdateCheck.kt` | Daily check of this repository's release list. |
 | `ControlTray.kt`, `Panels.kt` | The swipe-up tray, settings pages, voice notes. |
 | `Polish.kt` | Alarm card, theme picker, weather, score and briefing cards. |

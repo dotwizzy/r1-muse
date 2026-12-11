@@ -31,7 +31,7 @@ Not affiliated with Meta or Rabbit.
 | Phone link: voice | With Muse's voice on, a side-button question goes to Muse as a recording, so that the reply can be spoken. The original sends it through the phone app, which is faster, but the reply has no Muse voice. |
 | Phone link: Bluetooth | Starts again by itself after Bluetooth is switched off and on, and keeps the phone's new connection. |
 | Phone link: Wi-Fi without internet | The R1 uses the phone, for example before a hotel's sign-in page. |
-| Live call | A call that loses its picture surface no longer closes the app. |
+| Live call | The avatar stands on black instead of in a white square. A call that loses its picture surface no longer closes the app. |
 | Clock | The tray clock follows the device's 12-hour or 24-hour setting. |
 | Status bar | Android's bars go away at once after the swipe that opens the history. |
 
@@ -40,7 +40,7 @@ Not affiliated with Meta or Rabbit.
 | What | Status |
 |---|---|
 | haretic | One R1: voice, side button, wheel, volume, both cameras, and the phone link with a Galaxy Z Fold 8, also after a restart. |
-| Live call on haretic | Not tested. |
+| Live call on haretic | Picture and Muse's sound arrive. A spoken exchange was not tested. |
 | Battery life and long-term stability on haretic | Not measured. |
 | Phone link with an iPhone | Not tested with this fork's changes. |
 | Pausing a note by laying the R1 face down, reading the position | Not tested on a device. |
